@@ -1,46 +1,42 @@
-import { useEffect, useRef, useState } from 'react';
-import { ErrorComponent, type ErrorComponentProps } from '@tanstack/react-router';
+import type { ErrorComponentProps } from '@tanstack/react-router';
+import { TriangleAlert } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { queryClient } from '@/api/queryClient';
 import { Button } from '@freifahren/ui/button';
-import { i18n } from '@/lib/i18n';
-import { track } from '@/lib/analytics';
-import { isPreloadError, retryRoute } from '@/lib/preload-recovery';
+import { captureException } from '@/lib/error-monitoring';
 
-const namespace = 'route-error';
-i18n.addResourceBundle('en', namespace, {
-  message: 'The page could not load.',
-  retry: 'Try again',
-});
-i18n.addResourceBundle('de', namespace, {
-  message: 'Die Seite konnte nicht geladen werden.',
-  retry: 'Erneut versuchen',
-});
+import { NAMESPACE } from './route-error.i18n';
 
-export function RouteError({ error }: ErrorComponentProps) {
-  return isPreloadError(error) ? <RetryScreen /> : <ErrorComponent error={error} />;
-}
+/** Shown in place of a route that threw while rendering, so one broken page doesn't blank the app. */
+export function RouteError({ error, reset }: ErrorComponentProps) {
+  const { t } = useTranslation(NAMESPACE);
 
-function RetryScreen() {
-  const { t } = useTranslation(namespace);
-  const [retrying, setRetrying] = useState(false);
-  const reported = useRef(false);
   useEffect(() => {
-    if (reported.current) return;
-    reported.current = true;
-    track('route_retry_shown', {});
-  }, []);
+    captureException(error);
+  }, [error]);
+
+  const [retrying, setRetrying] = useState(false);
+
+  const retry = async () => {
+    setRetrying(true);
+    /*
+     * The usual cause is a response the cache kept from before an API change, so re-rendering
+     * straight away would crash again. Refetching first replaces it, while a failed refetch (e.g.
+     * offline) keeps the cached data the app relies on to work without a connection.
+     */
+    await queryClient.refetchQueries({ type: 'all' }, { throwOnError: false });
+    setRetrying(false);
+    reset();
+  };
 
   return (
-    <div className="bg-background fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 p-6 text-center">
-      <p role="alert">{t('message')}</p>
-      <Button
-        disabled={retrying}
-        onClick={() => {
-          setRetrying(true);
-          track('route_retry_clicked', {});
-          void retryRoute();
-        }}
-      >
+    <div role="alert" className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+      <TriangleAlert className="text-destructive size-6" aria-hidden />
+      <h2 className="text-base font-semibold">{t('title')}</h2>
+      <p className="text-muted-foreground max-w-xs text-sm">{t('description')}</p>
+      <Button variant="outline" disabled={retrying} onClick={() => void retry()}>
         {t('retry')}
       </Button>
     </div>
