@@ -151,7 +151,7 @@ type AnalyticsEvents = {
     line_id: string | null;
     line_type: RouteType | null;
   };
-  reports_tab_selected: { tab: 'summary' | 'lines' | 'reports' };
+  reports_tab_selected: { tab: 'summary' | 'lines' | 'sections' | 'reports' };
   reports_period_selected: { period: ReportSummaryPeriod };
   report_row_selected: {
     report_age_minutes: number | null;
