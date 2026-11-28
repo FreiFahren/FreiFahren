@@ -29,6 +29,9 @@ type CheckDetails = {
   errorCode?: string;
   scriptDurationMs?: number;
   widgetDurationMs?: number;
+  pageFrameResourceMs?: number;
+  pageFrameMessageMs?: number;
+  pageFrameCspBlockedMs?: number;
   hiddenMs: number;
   scriptRetries: number;
   interactionRequired: boolean;
@@ -201,6 +204,14 @@ export class ReportTurnstileSession {
       if (name === 'script_retry') details.scriptRetries++;
       if (name === 'script_ready') ready = now;
       if (name === 'widget_render_started') renderStarted = now;
+      if (renderStarted !== undefined) {
+        if (name === 'page_challenge_frame_csp_block')
+          details.pageFrameCspBlockedMs = elapsed(renderStarted, now);
+        if (name === 'page_challenge_frame_resource')
+          details.pageFrameResourceMs = elapsed(renderStarted, now);
+        if (name === 'page_challenge_frame_message')
+          details.pageFrameMessageMs = elapsed(renderStarted, now);
+      }
       if (name === 'interaction_required') details.interactionRequired = true;
       if (name === 'hidden') hiddenSince ??= now;
       if (name === 'visible' && hiddenSince !== undefined) {

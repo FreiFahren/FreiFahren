@@ -8,6 +8,9 @@ export type TurnstileStage =
   | 'script_retry'
   | 'script_ready'
   | 'widget_render_started'
+  | 'page_challenge_frame_resource'
+  | 'page_challenge_frame_message'
+  | 'page_challenge_frame_csp_block'
   | 'interaction_required'
   | 'hidden'
   | 'visible'
@@ -185,6 +188,55 @@ export function preloadTurnstile(): void {
   if (siteKey() !== undefined) loadTurnstile().catch(() => {});
 }
 
+// Page-level evidence while this check is running. Turnstile owns the cross-origin frame.
+function observeChallengeFrame(onStage: (stage: TurnstileStage) => void) {
+  const origin = 'https://challenges.cloudflare.com';
+  const listeners = new AbortController();
+  let resources: PerformanceObserver | undefined;
+  const stop = () => {
+    resources?.disconnect();
+    listeners.abort();
+  };
+  try {
+    const onMessage = (event: MessageEvent) => {
+      if (!event.isTrusted || event.origin !== origin || !event.source) return;
+      if ((event.source as Window).parent !== window) return;
+      window.removeEventListener('message', onMessage);
+      emitStage(onStage, 'page_challenge_frame_message');
+    };
+    const onViolation = (event: SecurityPolicyViolationEvent) => {
+      if (event.disposition !== 'enforce' || event.effectiveDirective !== 'frame-src') return;
+      if (event.blockedURI !== origin && !event.blockedURI.startsWith(origin + '/')) return;
+      window.removeEventListener('securitypolicyviolation', onViolation);
+      emitStage(onStage, 'page_challenge_frame_csp_block');
+    };
+    window.addEventListener('message', onMessage, { signal: listeners.signal });
+    window.addEventListener('securitypolicyviolation', onViolation, { signal: listeners.signal });
+    if (typeof PerformanceObserver !== 'undefined') {
+      const since = performance.now();
+      resources = new PerformanceObserver((list) => {
+        if (listeners.signal.aborted) return;
+        const seen = list
+          .getEntries()
+          .some(
+            (entry) =>
+              entry.startTime >= since &&
+              (entry as PerformanceResourceTiming).initiatorType === 'iframe' &&
+              entry.name.startsWith(origin + '/'),
+          );
+        if (seen) {
+          resources?.disconnect();
+          emitStage(onStage, 'page_challenge_frame_resource');
+        }
+      });
+      resources.observe({ entryTypes: ['resource'] });
+    }
+  } catch {
+    // Older WebViews may support only some of these diagnostic APIs.
+  }
+  return stop;
+}
+
 /** Mint one token. The caller chooses how to handle a failed or cancelled check. */
 export async function getTurnstileToken(
   action: TurnstileAction,
@@ -202,6 +254,7 @@ export async function getTurnstileToken(
     let phase: WidgetPhase = 'loading';
     let api: TurnstileApi | undefined;
     let widgetId: string | undefined;
+    let stopFrameDiagnostics: (() => void) | undefined;
     let container = options.container;
     let clock: WidgetClock = { kind: 'inactive' };
     let isHidden = document.visibilityState === 'hidden';
@@ -220,6 +273,7 @@ export async function getTurnstileToken(
       clock = { kind: 'inactive' };
       options.signal?.removeEventListener('abort', cancel);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      stopFrameDiagnostics?.();
       removeWidget();
       if (!options.container) {
         container?.remove();
@@ -297,6 +351,9 @@ export async function getTurnstileToken(
         startBudget(options.timeoutMs ?? TOKEN_TIMEOUT_MS);
         emitStage(options.onStage, 'widget_render_started');
         if (isSettled()) return;
+        if (action === 'submit-report' && options.onStage) {
+          stopFrameDiagnostics = observeChallengeFrame(options.onStage);
+        }
         widgetId = turnstile.render(container, {
           sitekey: key,
           action,

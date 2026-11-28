@@ -70,6 +70,36 @@ describe('Turnstile token acquisition', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('records a trusted challenge frame message once without resolving or extending the check', async () => {
+    const listeners = new Set<(event: Partial<MessageEvent>) => void>();
+    Object.assign(window, {
+      addEventListener: (type: string, listener: (event: Partial<MessageEvent>) => void) => {
+        if (type === 'message') listeners.add(listener);
+      },
+      removeEventListener: (_type: string, listener: (event: Partial<MessageEvent>) => void) =>
+        listeners.delete(listener),
+    });
+    const stages: string[] = [];
+    const result = getTurnstileToken('submit-report', {
+      onStage: (stage) => stages.push(stage),
+    }).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(TOKEN_TIMEOUT_MS - 1);
+    const send = (origin: string, isTrusted: boolean, source: Window) => {
+      for (const listener of listeners) listener({ origin, isTrusted, source });
+    };
+    const child = { parent: window } as Window;
+    const origin = 'https://challenges.cloudflare.com';
+    send('https://example.org', true, child);
+    send(origin, false, child);
+    send(origin, true, { parent: child } as Window);
+    expect(stages).not.toContain('page_challenge_frame_message');
+    send(origin, true, child);
+    send(origin, true, child);
+    expect(stages.filter((stage) => stage === 'page_challenge_frame_message')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toMatchObject({ reason: 'token_timeout' });
+  });
+
   it('allows more time after Cloudflare requests interaction', async () => {
     const result = getTurnstileToken('submit-report').catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(TOKEN_TIMEOUT_MS - 1);
