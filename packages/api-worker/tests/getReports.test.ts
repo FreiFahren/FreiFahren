@@ -151,17 +151,24 @@ describe('Predicted reports', () => {
     let allStationIds: string[]
 
     beforeAll(async () => {
-        const [line] = await db.select({ id: lines.id }).from(lines).limit(1)
-        testLineId = line.id
-
-        // Get stations that are actually on this line (need at least 3 for accuracy tests)
-        const stationsOnLine = await db
-            .select({ stationId: lineStations.stationId })
+        const rows = await db
+            .select({ lineId: lineStations.lineId, stationId: lineStations.stationId })
             .from(lineStations)
-            .where(eq(lineStations.lineId, testLineId))
-            .limit(10)
 
-        allStationIds = stationsOnLine.map((s) => s.stationId)
+        const stationsByLine = new Map<string, string[]>()
+        for (const row of rows) {
+            const stations = stationsByLine.get(row.lineId) ?? []
+            stations.push(row.stationId)
+            stationsByLine.set(row.lineId, stations)
+        }
+
+        const longest = [...stationsByLine.entries()].sort((left, right) => right[1].length - left[1].length)[0]
+        if (longest === undefined || longest[1].length < 8) {
+            throw new Error('expected a line with at least 8 stations')
+        }
+
+        testLineId = longest[0]
+        allStationIds = longest[1].slice(0, 12)
     })
 
     beforeEach(async () => {
@@ -298,94 +305,110 @@ describe('Predicted reports', () => {
         })
     })
 
-    it('predicts the most frequently reported station for a given time pattern', async () => {
-        // Create a clear pattern: Station A reported 5 times on Mondays at 3pm
-        // Station B reported 2 times on Mondays at 3pm
-        const now = DateTime.now().toUTC()
-        const stationA = allStationIds[0]
-        const stationB = allStationIds[1]
+    it('returns one predicted station per gap, most reported first', async () => {
+        const now = DateTime.fromISO('2024-01-15T14:00:00.000Z', { zone: 'utc' })
+        const threshold = calculatePredictedReportsThreshold(now.setZone('Europe/Berlin'))
+        const stations = allStationIds.slice(0, threshold + 1)
+        expect(stations.length).toBe(threshold + 1)
 
-        // Get a Monday at 3pm (15:00) in the past for historical data
-        const historicalMonday = now
-            .minus({ weeks: 1 })
-            .set({ weekday: 1, hour: 15, minute: 0, second: 0, millisecond: 0 })
-
-        // Create 5 reports for station A
-        for (let i = 0; i < 5; i++) {
-            await sendReportAt(historicalMonday.minus({ minutes: i }).toJSDate(), stationA, testLineId)
+        // Higher index means fewer reports and a newer latest report, so recency cannot imitate this order.
+        for (let index = 0; index < stations.length; index++) {
+            const count = stations.length - index
+            const latest = now.minus({ days: 20 }).plus({ hours: index })
+            for (let offset = 0; offset < count; offset++) {
+                await sendReportAt(latest.minus({ minutes: offset }).toJSDate(), stations[index], testLineId)
+            }
         }
 
-        // Create 2 reports for station B
-        for (let i = 0; i < 2; i++) {
-            await sendReportAt(historicalMonday.minus({ minutes: i + 10 }).toJSDate(), stationB, testLineId)
-        }
-
-        Settings.now = () => Date.now()
-
-        // Now query for current Monday at 3pm (should trigger predictions based on historical data)
         setSystemTime(now.toJSDate())
-        const currentMonday = now.set({ weekday: 1, hour: 15, minute: 0, second: 0, millisecond: 0 })
-
-        const from = currentMonday.minus({ minutes: 30 })
-        const to = currentMonday.plus({ minutes: 30 })
-
+        const from = now.minus({ minutes: 30 })
+        const to = now.plus({ minutes: 30 })
         const response = await appRequestWithRedirect(
             `/reports?from=${encodeURIComponent(from.toISO()!)}&to=${encodeURIComponent(to.toISO()!)}`
         )
 
         expect(response.status).toBe(200)
-
         const body = (await response.json()) as Array<{
             stationId: string
+            lineId: string | null
+            directionId: string | null
             isPredicted: boolean
+            expiresAt: string | null
         }>
+        const predictedReports = body.filter((report) => report.isPredicted)
 
-        const predictedReports = body.filter((r) => r.isPredicted)
-
-        // Station A should appear in predictions because it was the most common
-        const predictedStationIds = new Set(predictedReports.map((r) => r.stationId))
-        expect(predictedStationIds.has(stationA)).toBe(true)
-
-        // Station B might or might not appear depending on the threshold,
-        // but Station A should definitely appear since it's the most common
+        expect(predictedReports.map((report) => report.stationId)).toEqual(stations.slice(0, threshold))
+        expect(new Set(predictedReports.map((report) => report.stationId)).size).toBe(predictedReports.length)
+        expect(predictedReports.every((report) => report.isPredicted)).toBe(true)
+        expect(predictedReports.every((report) => report.lineId === null && report.directionId === null)).toBe(true)
+        expect(predictedReports.every((report) => report.expiresAt === null)).toBe(true)
+        expect(body.filter((report) => !report.isPredicted)).toEqual([])
     })
 
-    it('uses expanding time windows when no exact match is found', async () => {
-        const now = DateTime.now().toUTC()
-        const stationA = allStationIds[0]
+    it('uses the next stations when the most reported one already has a live report', async () => {
+        const now = DateTime.fromISO('2024-01-15T14:00:00.000Z', { zone: 'utc' })
+        const threshold = calculatePredictedReportsThreshold(now.setZone('Europe/Berlin'))
+        const stations = allStationIds.slice(0, threshold)
+        expect(stations.length).toBe(threshold)
 
-        // Create reports on Tuesday at 10am (2 days and 5 hours away from target)
-        const historicalTuesday = now
-            .minus({ weeks: 1 })
-            .set({ weekday: 2, hour: 10, minute: 0, second: 0, millisecond: 0 })
-
-        for (let i = 0; i < 3; i++) {
-            await sendReportAt(historicalTuesday.minus({ minutes: i }).toJSDate(), stationA, testLineId)
+        for (let index = 0; index < stations.length; index++) {
+            const count = stations.length - index
+            const latest = now.minus({ days: 20 }).plus({ hours: index })
+            for (let offset = 0; offset < count; offset++) {
+                await sendReportAt(latest.minus({ minutes: offset }).toJSDate(), stations[index], testLineId)
+            }
         }
 
-        Settings.now = () => Date.now()
-
-        // Query for Thursday at 3pm (requires expanding window to find Tuesday 10am reports)
+        await sendReportAt(now.toJSDate(), stations[0], testLineId)
         setSystemTime(now.toJSDate())
-        const currentThursday = now.set({ weekday: 4, hour: 15, minute: 0, second: 0, millisecond: 0 })
 
-        const from = currentThursday.minus({ minutes: 30 })
-        const to = currentThursday.plus({ minutes: 30 })
-
-        const response = await appRequestWithRedirect(
-            `/reports?from=${encodeURIComponent(from.toISO()!)}&to=${encodeURIComponent(to.toISO()!)}`
-        )
-
+        const response = await appRequestWithRedirect('/reports?mode=live')
         expect(response.status).toBe(200)
 
         const body = (await response.json()) as Array<{
             stationId: string
             isPredicted: boolean
         }>
+        const predictedReports = body.filter((report) => report.isPredicted)
+        const liveStationIds = new Set(body.filter((report) => !report.isPredicted).map((report) => report.stationId))
 
-        // Should have some predicted reports (using expanded window to find historical data)
-        const predictedReports = body.filter((r) => r.isPredicted)
-        expect(predictedReports.length).toBeGreaterThan(0)
+        expect(liveStationIds).toEqual(new Set([stations[0]]))
+        expect(predictedReports.map((report) => report.stationId)).toEqual(stations.slice(1))
+        expect(predictedReports.every((report) => report.isPredicted)).toBe(true)
+        expect(predictedReports.every((report) => !liveStationIds.has(report.stationId))).toBe(true)
+    })
+
+    it('breaks equal station counts by the newest report, then by station id', async () => {
+        const now = DateTime.fromISO('2024-01-15T14:00:00.000Z', { zone: 'utc' })
+        const [low, mid, high, extra] = [...allStationIds].sort().slice(0, 4)
+        expect(extra).toBeDefined()
+
+        const seedPair = async (stationId: string, latest: DateTime) => {
+            await sendReportAt(latest.minus({ hours: 1 }).toJSDate(), stationId, testLineId)
+            await sendReportAt(latest.toJSDate(), stationId, testLineId)
+        }
+
+        const newest = now.minus({ days: 11 })
+        const tied = now.minus({ days: 12 })
+        const oldest = now.minus({ days: 13 })
+        await seedPair(mid, newest)
+        await seedPair(low, tied)
+        await seedPair(extra, tied)
+        await seedPair(high, oldest)
+
+        setSystemTime(now.toJSDate())
+        const from = now.minus({ minutes: 30 })
+        const to = now.plus({ minutes: 30 })
+        const response = await appRequestWithRedirect(
+            `/reports?from=${encodeURIComponent(from.toISO()!)}&to=${encodeURIComponent(to.toISO()!)}`
+        )
+
+        expect(response.status).toBe(200)
+        const body = (await response.json()) as Array<{ stationId: string; isPredicted: boolean }>
+        const predictedReports = body.filter((report) => report.isPredicted)
+
+        expect(predictedReports.map((report) => report.stationId)).toEqual([mid, low, extra, high])
+        expect(predictedReports.every((report) => report.isPredicted)).toBe(true)
     })
 })
 
@@ -585,12 +608,8 @@ describe('Predicted reports threshold', () => {
             return reportTime >= from && reportTime <= midpoint
         }).length
 
-        // The algorithm tries first quarter first, so more timestamps should be in the earlier half
-        // At least some should be in the first quarter (algorithm tries this first)
-        expect(inFirstQuarter).toBeGreaterThan(0)
-
-        // Most should be before midpoint (first quarter and first half attempts)
-        expect(beforeMidpoint).toBeGreaterThanOrEqual(Math.floor(predictedReports.length / 2))
+        expect(inFirstQuarter).toBe(predictedReports.length)
+        expect(beforeMidpoint).toBe(predictedReports.length)
 
         // All timestamps should be within the valid range
         for (const report of predictedReports) {
@@ -659,8 +678,8 @@ describe('Reports by station route', () => {
         // Mock time to peak hours so the threshold is high (7 reports)
         const mondayNoon = DateTime.utc(2024, 1, 15, 12, 0)
 
-        // Seed historical data for stationOneId at matching time patterns (Monday noon, past weeks)
-        // so the prediction algorithm guesses stationOneId for the query timeframe
+        // History for the requested station sits outside the query window, so the scoped
+        // lookup still has a sample to predict from.
         for (let weeksAgo = 1; weeksAgo <= 2; weeksAgo++) {
             const historicalTime = mondayNoon.minus({ weeks: weeksAgo })
             await sendReportAt(historicalTime.toJSDate(), stationOneId, lineId)

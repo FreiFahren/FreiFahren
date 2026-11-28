@@ -337,8 +337,8 @@ export class ReportsService {
         return new Set((Object.keys(allStations) as StationId[]).filter((id) => !reportedStationIds.has(id)))
     }
 
-    // Recent reports used as the historic sample for prediction. Fetched separately
-    // So getReports can run it concurrently with resolveAllowedStationIds.
+    // Latest visible reports. `predictReports` ranks stations by how often they appear here.
+    // Fetched separately so getReports can run it concurrently with resolveAllowedStationIds.
     private async loadPredictionCandidates(stationId?: StationId, viewer?: ViewerContext) {
         const rows = await this.db
             .select({
@@ -375,8 +375,7 @@ export class ReportsService {
         if (numberOfReportsToFetch <= 0) return []
         if (allowedStationIds.size === 0) return []
 
-        // We only want predicted timestamps to appear old, so we constrain them to the first quarter of the requested range.
-        // We limit to the first quarter to make it obvious to users that this data is historic/less reliable.
+        // Predicted timestamps stay in the first quarter of the range so they look old.
         const fromMillis = from.toMillis()
         const toMillis = to.toMillis()
         const rangeMillis = Math.max(0, toMillis - fromMillis)
@@ -391,44 +390,43 @@ export class ReportsService {
         }
 
         const firstQuarterEndMillis = fromMillis + Math.floor(rangeMillis / 4)
-        const firstHalfEndMillis = fromMillis + Math.floor(rangeMillis / 2)
 
-        const usedStationIds = new Set<StationId>()
-        const maxUniqueCount = Math.min(numberOfReportsToFetch, allowedStationIds.size)
-
-        const results: RawReportSummary[] = []
-
-        // We only use `guessStation`. If we get a disallowed/duplicate/undefined guess, we broaden the timestamp window
-        // (first quarter -> first half -> full range) and retry.
-        const windows = [
-            { start: fromMillis, end: firstQuarterEndMillis },
-            { start: fromMillis, end: firstHalfEndMillis },
-            { start: fromMillis, end: toMillis },
-        ]
-
-        const triesPerWindow = 25
-
-        for (const window of windows) {
-            for (let attempts = 0; attempts < triesPerWindow && results.length < maxUniqueCount; attempts++) {
-                const timestamp = randomTimestampInWindow(window.start, window.end)
-                const guessTime = DateTime.fromJSDate(timestamp, { zone: 'utc' })
-
-                const guessInput: { stationId?: StationId } = {}
-                const guessed = guessStation(candidateRows)(guessTime.hour, guessTime.weekday)(guessInput)
-
-                const stationId = guessed.stationId
-                if (stationId === undefined) continue
-                if (!allowedStationIds.has(stationId)) continue
-                if (usedStationIds.has(stationId)) continue
-
-                usedStationIds.add(stationId)
-                results.push({ timestamp, stationId, directionId: null, lineId: null, isPredicted: true })
+        // Most-reported station first. A count tie goes to the newer report, then to the smaller station id.
+        const byStation = new Map<StationId, { count: number; latestMillis: number }>()
+        for (const row of candidateRows) {
+            const latestMillis = row.timestamp.getTime()
+            const current = byStation.get(row.stationId)
+            if (current === undefined) {
+                byStation.set(row.stationId, { count: 1, latestMillis })
+                continue
             }
+            current.count += 1
+            if (latestMillis > current.latestMillis) current.latestMillis = latestMillis
         }
 
-        // Prediction is inherently best-effort: if we cannot infer enough unique stations from history,
-        // We return the subset we managed to infer instead of failing the whole request.
-        return results
+        const rankedStationIds = [...byStation.entries()]
+            .sort((left, right) => {
+                const countDiff = right[1].count - left[1].count
+                if (countDiff !== 0) return countDiff
+                const timeDiff = right[1].latestMillis - left[1].latestMillis
+                if (timeDiff !== 0) return timeDiff
+                if (left[0] < right[0]) return -1
+                if (left[0] > right[0]) return 1
+                return 0
+            })
+            .map(([stationId]) => stationId)
+
+        const selectedStationIds = rankedStationIds
+            .filter((stationId) => allowedStationIds.has(stationId))
+            .slice(0, numberOfReportsToFetch)
+
+        return selectedStationIds.map((stationId) => ({
+            timestamp: randomTimestampInWindow(fromMillis, firstQuarterEndMillis),
+            stationId,
+            directionId: null,
+            lineId: null,
+            isPredicted: true,
+        }))
     }
 
     async postProcessReport(reportData: RawReport): Promise<InsertReport> {
