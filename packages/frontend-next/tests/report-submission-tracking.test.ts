@@ -281,9 +281,11 @@ it('retries a settled technical prefetch failure once when the reporter submits'
   expect(captureIssue).not.toHaveBeenCalled();
 });
 
-it('keeps a joined technical failure unavailable and sends without a token', async () => {
+it('sends once without a token if the joined check and its retry both time out', async () => {
   const pendingToken = deferred<string>();
-  getToken.mockReturnValue(pendingToken.promise);
+  getToken
+    .mockReturnValueOnce(pendingToken.promise)
+    .mockRejectedValueOnce(new TurnstileError('retry timed out', 'token_timeout'));
   const submission = renderHook(useReportSubmission);
   submission.turnstileContainerRef.current = {} as HTMLDivElement;
   runEffects();
@@ -296,7 +298,10 @@ it('keeps a joined technical failure unavailable and sends without a token', asy
   await pendingSubmission;
 
   const attemptId = getEvents('report_started')[0]?.attemptId;
-  expect(getToken).toHaveBeenCalledTimes(1);
+  expect(getToken).toHaveBeenCalledTimes(2);
+  expect(getEvents('report_turnstile_stage')).toContainEqual(
+    expect.objectContaining({ stage: 'joined_timeout_retry_started', attemptNumber: 2, attemptId }),
+  );
   expect(send).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ turnstileToken: undefined, attemptId }),
   );
@@ -305,8 +310,10 @@ it('keeps a joined technical failure unavailable and sends without a token', asy
       attemptId,
       outcome: 'unavailable',
       reason: 'token_timeout',
-      acquisition: 'joined',
-      retryCount: 0,
+      acquisition: 'joined_timeout_retry',
+      retryCount: 1,
+      joinedTimeoutReason: 'token_timeout',
+      retryDurationMs: expect.any(Number),
     }),
   ]);
   expect(captureIssue).toHaveBeenCalledExactlyOnceWith(

@@ -19,7 +19,7 @@ type CheckContext = {
 export type ReportTurnstileStageEvent = CheckContext & {
   attemptId?: string;
   flow: 'prefetch' | 'submit';
-  stage: TurnstileStage | 'interaction_deferred';
+  stage: TurnstileStage | 'interaction_deferred' | 'joined_timeout_retry_started';
   elapsedMs: number;
   reason?: TurnstileFailureReason;
   errorCode?: string;
@@ -42,8 +42,10 @@ export type ReportTurnstileCompletedEvent = CheckContext &
     flow: 'submit';
     outcome: DeviceOutcome['outcome'];
     durationMs: number;
-    acquisition: 'cached' | 'joined' | 'fresh' | 'retry' | 'deferred';
+    acquisition: 'cached' | 'joined' | 'fresh' | 'retry' | 'deferred' | 'joined_timeout_retry';
     retryCount: number;
+    retryDurationMs?: number;
+    joinedTimeoutReason?: TurnstileFailureReason;
     earlyTokenUsed: boolean;
     tokenAgeMs?: number;
   };
@@ -135,6 +137,8 @@ export class ReportTurnstileSession {
     const start = performance.now();
     let acquisition: ReportTurnstileCompletedEvent['acquisition'];
     let age: number | undefined;
+    let retryDurationMs: number | undefined;
+    let joinedTimeoutReason: TurnstileFailureReason | undefined;
     let result: CheckResult;
     switch (previous.kind) {
       case 'idle':
@@ -144,6 +148,17 @@ export class ReportTurnstileSession {
       case 'prechecking':
         acquisition = 'joined';
         result = await previous.pending;
+        if (controller.signal.aborted) throw cancelled();
+        if (
+          result.details.reason === 'token_timeout' ||
+          result.details.reason === 'script_timeout'
+        ) {
+          acquisition = 'joined_timeout_retry';
+          joinedTimeoutReason = result.details.reason;
+          const retryStart = performance.now();
+          result = await this.startCheck(controller, attemptId, 'joined_timeout_retry_started');
+          retryDurationMs = elapsed(retryStart);
+        }
         break;
       case 'awaitingSubmit':
         acquisition = 'deferred';
@@ -178,12 +193,18 @@ export class ReportTurnstileSession {
         durationMs: elapsed(start),
         earlyTokenUsed,
         tokenAgeMs: earlyTokenUsed ? age : undefined,
-        retryCount: acquisition === 'retry' ? 1 : 0,
+        retryCount: acquisition === 'retry' || acquisition === 'joined_timeout_retry' ? 1 : 0,
+        joinedTimeoutReason,
+        retryDurationMs,
       },
     };
   }
 
-  private async startCheck(controller: AbortController, attemptId?: string): Promise<CheckResult> {
+  private async startCheck(
+    controller: AbortController,
+    attemptId?: string,
+    startStage?: 'joined_timeout_retry_started',
+  ): Promise<CheckResult> {
     const details: CheckDetails = { hiddenMs: 0, scriptRetries: 0, interactionRequired: false };
     if (!isTurnstileConfigured()) {
       return { device: { outcome: 'disabled', token: undefined }, details, finishedAt: Date.now() };
@@ -236,6 +257,7 @@ export class ReportTurnstileSession {
       // Install the owning state before a provider callback can synchronously cancel the check.
       await Promise.resolve();
       if (controller.signal.aborted) throw cancelled();
+      if (startStage) stage(startStage);
       const token = await getTurnstileToken('submit-report', {
         container: this.options.container,
         signal: controller.signal,

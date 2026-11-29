@@ -13,6 +13,8 @@ vi.mock('../src/lib/turnstile', async (importOriginal) => {
 
 import { ReportTurnstileSession } from '../src/components/report/report-turnstile-session';
 
+import { TurnstileError } from '../src/lib/turnstile';
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((complete) => {
@@ -83,6 +85,71 @@ describe('ReportTurnstileSession', () => {
     });
     expect(getTurnstileToken).toHaveBeenCalledTimes(1);
     session.dispose();
+  });
+
+  it.each(['token_timeout', 'script_timeout'] as const)(
+    'retries a joined %s once and measures the added wait',
+    async (reason) => {
+      getTurnstileToken
+        .mockImplementationOnce(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20_000));
+          throw new TurnstileError('early timeout', reason);
+        })
+        .mockImplementationOnce(
+          () => new Promise((resolve) => setTimeout(() => resolve('retry-token'), 420)),
+        );
+      const session = new ReportTurnstileSession({
+        container: {} as HTMLElement,
+        onStage: vi.fn(),
+      });
+      session.prefetch();
+      await vi.advanceTimersByTimeAsync(19_983);
+      const { signal } = new AbortController();
+      const first = session.getToken('report', signal);
+      const replay = session.getToken('report', signal);
+      await vi.advanceTimersByTimeAsync(437);
+      const result = await first;
+      expect(result.device).toEqual({ outcome: 'passed', token: 'retry-token' });
+      expect(result.diagnostics).toMatchObject({
+        acquisition: 'joined_timeout_retry',
+        joinedTimeoutReason: reason,
+        retryCount: 1,
+        attemptNumber: 2,
+        durationMs: 437,
+        retryDurationMs: 420,
+        outcome: 'passed',
+      });
+      expect(await replay).toEqual(result);
+      expect(getTurnstileToken).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('finishes unavailable if the retry also times out', async () => {
+    getTurnstileToken.mockRejectedValue(new TurnstileError('timeout', 'token_timeout'));
+    const session = new ReportTurnstileSession({ container: {} as HTMLElement, onStage: vi.fn() });
+    session.prefetch();
+    const result = await session.getToken('report', new AbortController().signal);
+    expect(result.diagnostics).toMatchObject({
+      acquisition: 'joined_timeout_retry',
+      outcome: 'unavailable',
+      reason: 'token_timeout',
+      attemptNumber: 2,
+      retryCount: 1,
+    });
+    expect(getTurnstileToken).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves a Cloudflare refusal from a joined check', async () => {
+    getTurnstileToken.mockRejectedValue(new TurnstileError('refused', 'widget_error', '600010'));
+    const session = new ReportTurnstileSession({ container: {} as HTMLElement, onStage: vi.fn() });
+    session.prefetch();
+    const result = await session.getToken('report', new AbortController().signal);
+    expect(result.diagnostics).toMatchObject({
+      acquisition: 'joined',
+      outcome: 'failed',
+      retryCount: 0,
+    });
+    expect(getTurnstileToken).toHaveBeenCalledTimes(1);
   });
 
   it('cannot share a token across report IDs or revive a disposed session', async () => {
