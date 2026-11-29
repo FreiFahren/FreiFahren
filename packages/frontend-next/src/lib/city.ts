@@ -44,8 +44,11 @@ const resolvePreviewCity = (): CityConfig | undefined => {
   return stored ? getCity(stored) : undefined;
 };
 
-const isLocalhost = (hostname: string): boolean =>
-  hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost');
+export const isLocalhost = (hostname: string): boolean =>
+  hostname === 'localhost' ||
+  hostname === '127.0.0.1' ||
+  hostname === '[::1]' ||
+  hostname.endsWith('.localhost');
 
 // Web: the subdomain selects the city (berlin.freifahren.org -> berlin). Unknown hosts
 // (freifahren.org, app./www., localhost) fall back to the default.

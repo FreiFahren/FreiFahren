@@ -22,7 +22,7 @@ setScopeTagger((key, value) => setTag(key, value))
 // Cloudflare Worker entry. The Hono app lives in index.ts so tests can run it without the Sentry SDK.
 export default withSentry(
     (env: Bindings) => ({
-        dsn: env.SENTRY_DSN,
+        dsn: process.env.NODE_ENV === 'production' ? env.SENTRY_DSN : '',
         release: env.SENTRY_RELEASE,
         environment: env.NODE_ENV,
         enableLogs: true,
@@ -53,7 +53,7 @@ export default withSentry(
 
 export const TrustedTelegramReportsEntrypoint = withSentry(
     (env: Bindings) => ({
-        dsn: env.SENTRY_DSN,
+        dsn: process.env.NODE_ENV === 'production' ? env.SENTRY_DSN : '',
         release: env.SENTRY_RELEASE,
         environment: env.NODE_ENV,
         enableLogs: true,

@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 
-import { env, warnAboutSentry } from './env'
+import { env } from './env'
 import { API, FRONTEND } from './paths'
 
 export type Service = { name: string; cwd: string; command: string[]; env?: Record<string, string> }
@@ -51,7 +51,6 @@ export async function dev(privateServices?: PrivateServices) {
     }
 
     env(privateServices?.workers)
-    warnAboutSentry(privateServices?.workers)
     if (!privateServices) {
         console.warn(
             'Running without the private services: sign-in and the Fund are hidden, and reports are accepted unscored'

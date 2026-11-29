@@ -20,7 +20,6 @@ import { routeTree } from './routeTree.gen';
 import './index.css';
 
 // Initialize error monitoring before anything else renders so errors during startup are captured.
-// No-ops without VITE_SENTRY_DSN or when Do Not Track is set (see lib/error-monitoring.ts).
 initErrorMonitoring();
 
 void initNativePlatform();

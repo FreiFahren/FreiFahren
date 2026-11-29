@@ -1,12 +1,8 @@
 import { Capacitor } from '@capacitor/core';
 import * as SentryReact from '@sentry/react';
 
-import { currentCitySlug } from '@/lib/city';
+import { currentCitySlug, isLocalhost } from '@/lib/city';
 import { optionalEnv } from '@/lib/utils';
-
-// Provider-agnostic error-monitoring facade. The rest of the app never imports the Sentry SDK
-// directly — swapping providers is a single-file change here, mirroring lib/analytics.ts. When no
-// VITE_SENTRY_DSN is set (e.g. local dev) the SDK is never initialized and nothing is ever sent.
 
 function doNotTrackEnabled(): boolean {
   const nav = navigator as Navigator & { msDoNotTrack?: string };
@@ -17,9 +13,11 @@ function doNotTrackEnabled(): boolean {
 }
 
 export function initErrorMonitoring(): void {
+  // Release WebViews also run on localhost. Capacitor exposes the native build's debug flag.
+  if (import.meta.env.DEV || Capacitor.DEBUG) return;
+  if (!Capacitor.isNativePlatform() && isLocalhost(window.location.hostname)) return;
+
   const dsn = optionalEnv('VITE_SENTRY_DSN');
-  // No DSN configured (local dev) or the user opted out via Do Not Track: stay uninitialized so
-  // every capture is a silent no-op and nothing leaves the device.
   if (!dsn || doNotTrackEnabled()) return;
 
   const options: Parameters<typeof SentryReact.init>[0] = {
@@ -31,7 +29,7 @@ export function initErrorMonitoring(): void {
     // Tag every event with the runtime so native (ios/android) and web issues are filterable.
     // city is resolved at boot from the hostname (web) or stored preference (native).
     initialScope: { tags: { platform: Capacitor.getPlatform(), city: currentCitySlug } },
-    // No IP address, cookies, or request payloads — see the file header.
+    // No IP address, cookies, or request payloads.
     sendDefaultPii: false,
     // Performance: capture page-load/navigation timing and Web Vitals (LCP, INP, CLS, ...) on a 50%
     // sample. These spans carry only in-app route + own-API URLs (no personal data); disclosed in

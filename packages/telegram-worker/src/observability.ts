@@ -57,7 +57,7 @@ export function reportError(message: string, err: unknown, extra?: Record<string
 }
 
 export const sentryOptions = (env: Pick<Env, 'SENTRY_DSN' | 'SENTRY_RELEASE' | 'NODE_ENV'>): CloudflareOptions => ({
-    dsn: env.SENTRY_DSN,
+    dsn: process.env.NODE_ENV === 'production' ? env.SENTRY_DSN : '',
     release: env.SENTRY_RELEASE,
     environment: env.NODE_ENV,
     enableLogs: true,
