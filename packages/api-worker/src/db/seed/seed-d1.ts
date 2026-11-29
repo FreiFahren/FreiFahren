@@ -1,18 +1,21 @@
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { D1Database } from '@cloudflare/workers-types'
 import { getCity } from '@freifahren/cities'
 import { getPlatformProxy } from 'wrangler'
+import { z } from 'zod'
 
 import { parseConfigArg } from '../cli-args'
 import { createD1Db } from '../index'
 import { applyMigrations } from '../migrate'
+import { toSqlLiteral } from '../sql-literal'
 
 import { parseCityArg } from './city-arg'
 import { REFERENCE_TABLE_NAMES, dumpReferenceTables } from './dump-reference-tables'
+import { referenceSeedQuery, referenceImportSql, seedInputFingerprint } from './reference-import'
 
 // Seeds a city's D1 database. The reference tables are built by running the shared seedBaseData
 // Pipeline directly against a D1 binding (the local Miniflare D1, obtained via getPlatformProxy) —
@@ -25,8 +28,14 @@ import { REFERENCE_TABLE_NAMES, dumpReferenceTables } from './dump-reference-tab
 // Note: getPlatformProxy (and the whole Miniflare/workerd toolchain) only runs under Node, and the
 // Seed imports the @freifahren/cities alias, so this entry runs under tsx rather than bun (see package.json).
 
-// Tables holding user data rather than reference data, so the seed deliberately leaves them alone.
-const NON_REFERENCE_TABLES = ['reports', 'report_moderation', 'report_moderation_events', 'report_quarantines'] as const
+// User data and operational state are never copied from the local seed database.
+const NON_REFERENCE_TABLES = [
+    'reports',
+    'report_moderation',
+    'report_moderation_events',
+    'report_quarantines',
+    'reference_seed',
+] as const
 
 // A new table is a decision — reference data to seed, or user data to leave alone — so an unlisted one
 // Fails here instead of being silently left out of every seeded database.
@@ -47,8 +56,51 @@ const assertEveryTableIsAccountedFor = async (d1: D1Database): Promise<void> => 
     }
 }
 
-// Invoke the locally-installed wrangler CLI (via npx so the package's own binary is used).
-const wrangler = (...args: string[]) => execFileSync('npx', ['wrangler', ...args], { stdio: 'inherit' })
+const remoteSeedState = z.tuple([
+    z.object({
+        results: z.tuple([
+            z.object({
+                reference_schema: z.string().min(1),
+                previous: z.string().nullable(),
+                previous_inputs: z.string().nullable(),
+            }),
+        ]),
+    }),
+])
+
+const readRemoteSeed = (city: string, binding: string, configPath?: string) => {
+    applyMigrations({ binding, remote: true, configPath })
+    const args = ['wrangler', 'd1', 'execute', binding, '--remote']
+    if (configPath !== undefined) args.push('--config', configPath)
+
+    const output = execFileSync('npx', [...args, '--json', '--command', referenceSeedQuery(city)], { encoding: 'utf8' })
+    const state = remoteSeedState.parse(JSON.parse(output))[0].results[0]
+    const inputs = seedInputFingerprint(process.env.SEED_INPUT_FINGERPRINT, state.reference_schema)
+    return { args, state, inputs }
+}
+
+const importRemoteSeed = (city: string, dump: string, remote: ReturnType<typeof readRemoteSeed>, force: boolean) => {
+    const { args, state, inputs } = remote
+    const sql = referenceImportSql({ city, dump, state, inputs, force })
+    if (sql === null) {
+        if (inputs !== null && inputs !== state.previous_inputs) {
+            // Only attest to the output we actually compared, even if another seed ran meanwhile.
+            const update = `UPDATE reference_seed SET input_fingerprint = ${toSqlLiteral(inputs)} WHERE city = ${toSqlLiteral(city)} AND fingerprint = ${toSqlLiteral(state.previous)}`
+            execFileSync('npx', [...args, '--command', update], { stdio: 'inherit' })
+        }
+        return false
+    }
+
+    const dir = mkdtempSync(join(tmpdir(), 'freifahren-seed-'))
+    try {
+        const file = join(dir, 'seed.sql')
+        writeFileSync(file, sql)
+        execFileSync('npx', [...args, `--file=${file}`], { stdio: 'inherit' })
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+    return true
+}
 
 const parsePersistToArg = (argv: string[] = process.argv): string | undefined => {
     const flag = argv.indexOf('--persist-to')
@@ -62,17 +114,24 @@ const parsePersistToArg = (argv: string[] = process.argv): string | undefined =>
 const seedD1 = async () => {
     const city = parseCityArg()
     const remote = process.argv.includes('--remote')
+    const force = process.argv.includes('--force')
     const persistTo = parsePersistToArg()
     const configPath = parseConfigArg()
     process.env.SEED_CITY = city
 
     const binding = getCity(city)!.dbBinding
 
+    const { logger } = await import('../../common/logger')
+    const target = remote ? readRemoteSeed(city, binding, configPath) : undefined
+    if (!force && target && target.inputs !== null && target.inputs === target.state.previous_inputs) {
+        logger.info({ city, binding }, 'Reference seed inputs unchanged, skipping build and import')
+        return
+    }
+
     // Import after SEED_CITY is set: ./seed and ./snapshots read the registry-backed config at
     // Import time, and the fs loader resolves the city-namespaced snapshot path from it.
     const { seedBaseData, setSnapshotLoader } = await import('./seed')
     const { fsSnapshotLoader } = await import('./snapshots')
-    const { logger } = await import('../../common/logger')
     setSnapshotLoader(fsSnapshotLoader)
 
     logger.info({ city, binding, target: remote ? 'remote' : 'local', configPath }, 'Seeding D1...')
@@ -88,14 +147,12 @@ const seedD1 = async () => {
         await assertEveryTableIsAccountedFor(d1)
         await seedBaseData(createD1Db(d1))
 
-        if (remote) {
-            // Remote D1 has no in-process binding here, so copy the freshly built reference tables
-            // Over via wrangler (additive INSERT OR IGNORE).
-            const sqlPath = join(tmpdir(), `freifahren-seed-${city}.sql`)
-            writeFileSync(sqlPath, await dumpReferenceTables(d1))
-            const configArgs = configPath !== undefined ? ['--config', configPath] : []
-            applyMigrations({ binding, remote: true, configPath })
-            wrangler('d1', 'execute', binding, '--remote', `--file=${sqlPath}`, ...configArgs)
+        if (target) {
+            const imported = importRemoteSeed(city, await dumpReferenceTables(d1), target, force)
+            logger.info(
+                { city, binding },
+                imported ? 'Imported reference seed' : 'Reference seed unchanged, skipping import'
+            )
         }
     } finally {
         await dispose()

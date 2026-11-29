@@ -59,6 +59,13 @@ Applying migrations is idempotent: wrangler tracks applied migrations in each da
 helper before loading reference data, and the deploy workflow runs `db:migrate:remote` across every
 city in `CITY_DATABASES` (with a drift guard that fails if the databases land on different heads).
 
+The production deploy fingerprints the committed seed inputs once for all cities. Each city checks that
+fingerprint together with its live transit schema before building the local seed. When either changes,
+the deploy rebuilds locally and compares the generated SQL and transit schema to the last successful import.
+If the output still matches, it updates only the input fingerprint. A failed import leaves the previous
+fingerprints in place. Manual runs rebuild locally and still skip unchanged imports.
+To repair manually changed reference rows, run `bun run seed --city berlin --remote --force` with the target city.
+
 ## DB Access / Drizzle Studio
 
 `bun run db:studio` opens Drizzle Studio against the remote D1 over the Cloudflare API (set

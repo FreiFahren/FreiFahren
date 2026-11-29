@@ -7,6 +7,7 @@ on:
             - 'packages/api-worker/**'
             # Bundled at runtime, so a registry-only change must redeploy this worker.
             - 'packages/cities/**'
+            - '.github/scripts/seed-input-fingerprint.sh'
             - '.github/workflows/api-worker-deploy.yml'
 
 concurrency:
@@ -64,16 +65,8 @@ jobs:
                     latest_migration="$applied"
                   done < <(bun -e 'import { CITY_DATABASES } from "../../packages/cities/src/index.ts"; for (const [slug, { dbBinding }] of Object.entries(CITY_DATABASES)) console.log(`${slug} ${dbBinding}`)')
 
-            # Reseed every city in the @freifahren/cities registry with the bundled reference data
-            # before deploying the Worker. This keeps reseeding automatic: a change to the seeding
-            # logic (e.g. how stations are merged) propagates to every city's live reference data
-            # without a manual trigger. seed-d1.ts resolves the city's D1 binding from the registry,
-            # applies migrations, builds the data via the report-preserving seed and loads it with
-            # INSERT OR IGNORE — additive and idempotent, so reports stay intact and re-running is a
-            # no-op if unchanged. Preconditions: the city's D1 binding exists.
-            #
-            # One city at a time: keeps D1 writes and cache purges from interleaving. The first
-            # failure stops the loop, and with it the deploy.
+            # Each city checks its last successful seed before importing. Keep the purge on
+            # retries too, so a successful import followed by a failed purge can recover.
             - name: Seed remote D1 and purge the transit reference cache, city by city
               env:
                   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -81,6 +74,8 @@ jobs:
                   CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
               run: |
                   set -euo pipefail
+                  SEED_INPUT_FINGERPRINT=$(bash ../../.github/scripts/seed-input-fingerprint.sh)
+                  export SEED_INPUT_FINGERPRINT
                   # The registry is dependency-free plain TS.
                   cities=$(bun -e 'import { CITY_SLUGS } from "../cities/src/index.ts"; console.log(CITY_SLUGS.join(" "))')
                   for city in $cities; do

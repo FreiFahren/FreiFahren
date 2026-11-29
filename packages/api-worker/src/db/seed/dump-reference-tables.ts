@@ -49,7 +49,9 @@ export const dumpReferenceTables = async (d1: D1Database): Promise<string> => {
 
     for (const table of REFERENCE_TABLE_NAMES) {
         const spec = REFERENCE_TABLES[table]
-        const { results } = await d1.prepare(`SELECT * FROM ${table}`).all<Record<string, unknown>>()
+        // Hash the rows in natural-key order so insertion order cannot trigger an import.
+        const order = spec.conflictTarget.map(quoteIdent).join(', ')
+        const { results } = await d1.prepare(`SELECT * FROM ${table} ORDER BY ${order}`).all<Record<string, unknown>>()
         const marker = spec.sweepMarkerColumn !== undefined ? quoteIdent(spec.sweepMarkerColumn) : null
 
         if (marker !== null) statements.push(`UPDATE ${table} SET ${marker} = -1;`)

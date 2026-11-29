@@ -2,6 +2,12 @@ import { applyD1Migrations, env } from 'cloudflare:test'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { dumpReferenceTables } from '../src/db/seed/dump-reference-tables'
+import {
+    referenceImportSql,
+    referenceSeedQuery,
+    seedInputFingerprint,
+    type ReferenceSeedState,
+} from '../src/db/seed/reference-import'
 import { segmentId } from '../src/db/seed/segments'
 
 // Runs against a scratch database, not the shared seed: this suite rewrites whole tables and
@@ -21,6 +27,7 @@ const buildNetwork = () =>
             'DELETE FROM segments;',
             'DELETE FROM line_stations;',
             'DELETE FROM reports;',
+            'DELETE FROM reference_seed;',
             'DELETE FROM stations;',
             'DELETE FROM lines;',
             `INSERT INTO stations (id, name, lat, lng) VALUES ${STATIONS.map((id, i) => `('${id}', 'Station ${i}', ${52 + i / 100}, ${13 + i / 100})`).join(', ')};`,
@@ -61,6 +68,62 @@ beforeEach(async () => {
 })
 
 describe('dumpReferenceTables', () => {
+    it('produces identical seed SQL for the same reference rows in a different storage order', async () => {
+        await d1().exec('UPDATE stations SET rowid = -rowid;')
+
+        expect(await dumpReferenceTables(d1())).toBe(dump)
+    })
+
+    it('skips only a previously applied seed with the same transit schema and data', async () => {
+        const plan = async (city = 'berlin', force = false) => {
+            const state = await d1().prepare(referenceSeedQuery(city)).first<ReferenceSeedState>()
+            if (!state) throw new Error('Missing seed state')
+            return referenceImportSql({ city, dump: await dumpReferenceTables(d1()), state, inputs: null, force })
+        }
+
+        const initial = await plan()
+        if (!initial) throw new Error('Expected an initial import')
+        await applyDump(initial)
+        expect(await plan()).toBeNull()
+        expect(await plan('leipzig')).not.toBeNull()
+        expect(await plan('berlin', true)).not.toBeNull()
+
+        await d1().exec('CREATE INDEX reports_test_source ON reports(source);')
+        expect(await plan()).toBeNull()
+        await d1().exec('DROP INDEX reports_test_source;')
+        await d1().exec('CREATE INDEX stations_test_name ON stations(name);')
+        expect(await plan()).not.toBeNull()
+        await d1().exec('DROP INDEX stations_test_name;')
+        await d1().exec("UPDATE stations SET name = 'new name' WHERE id = 's1';")
+        expect(await plan()).not.toBeNull()
+    })
+
+    it('records build inputs only for the imported city and its current transit schema', async () => {
+        const read = async (city: string) => {
+            const state = await d1().prepare(referenceSeedQuery(city)).first<ReferenceSeedState>()
+            if (!state) throw new Error('Missing seed state')
+            return state
+        }
+        const state = await read('berlin')
+        const inputs = seedInputFingerprint('checkout-a', state.reference_schema)
+        expect(inputs).not.toBeNull()
+        const initial = referenceImportSql({ city: 'berlin', dump, state, inputs, force: false })
+        if (!initial) throw new Error('Expected an initial import')
+        await applyDump(initial)
+        expect((await read('berlin')).previous_inputs).toBe(inputs)
+        expect((await read('leipzig')).previous_inputs).toBeNull()
+        expect(seedInputFingerprint(undefined, state.reference_schema)).toBeNull()
+        expect(seedInputFingerprint('checkout-b', state.reference_schema)).not.toBe(inputs)
+
+        await d1().exec('CREATE INDEX stations_seed_check ON stations(name);')
+        try {
+            const changed = await read('berlin')
+            expect(seedInputFingerprint('checkout-a', changed.reference_schema)).not.toBe(changed.previous_inputs)
+        } finally {
+            await d1().exec('DROP INDEX stations_seed_check;')
+        }
+    })
+
     it('restores rows that are missing from the target', async () => {
         await d1().exec(`DELETE FROM segments WHERE from_station_id = 's2';`)
 
