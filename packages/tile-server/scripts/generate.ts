@@ -13,7 +13,7 @@
 import { mkdir, rename, unlink } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 
-import { CITIES } from '@freifahren/cities'
+import { basemapBounds, CITIES } from '@freifahren/cities'
 
 import { rewritePmtilesStyle, type Style } from '../styles/rewrite-style'
 
@@ -107,7 +107,7 @@ for (const city of selected) {
 
   const pbf = city.tiles.clipToMapBounds ? resolve(SOURCE, `${city.slug}.osm.pbf`) : sourcePbf
   if (city.tiles.clipToMapBounds) {
-    console.log(`✂ ${city.slug}: crop to map bounds`)
+    console.log(`✂ ${city.slug}: crop to basemap bounds`)
     const crop = Bun.spawn(
       [
         'docker',
@@ -121,7 +121,7 @@ for (const city of selected) {
         'osmium',
         'extract',
         '--strategy=complete_ways',
-        `--bbox=${city.map.bounds.join(',')}`,
+        `--bbox=${basemapBounds(city.map).join(',')}`,
         '--set-bounds',
         '--overwrite',
         '--output',

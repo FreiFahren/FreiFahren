@@ -60,11 +60,20 @@ export const HAMBURG: CityConfig = {
     map: {
         center: [9.9937, 53.5511],
         zoom: 11,
-        bounds: [9.727, 53.369, 10.348, 53.733],
+        // S-Bahn and U-Bahn extent plus a margin [west, south, east, north]: Stade, Norderstedt,
+        // Aumühle and Harburg.
+        bounds: [9.4, 53.36, 10.4, 53.76],
         styleUrl: 'https://tiles.freifahren.org/styles/hamburg.json',
     },
     tiles: {
         osmUrl: 'https://download.geofabrik.de/europe/germany/hamburg-latest.osm.pbf',
+        // The Hamburg extract ends at the state border: Stade and Buxtehude are in Lower Saxony,
+        // Wedel, Norderstedt and Aumühle in Schleswig-Holstein.
+        extraOsmUrls: [
+            'https://download.geofabrik.de/europe/germany/niedersachsen-latest.osm.pbf',
+            'https://download.geofabrik.de/europe/germany/schleswig-holstein-latest.osm.pbf',
+        ],
+        clipToMapBounds: true,
     },
     seed: {
         adminLevel: '^4$',

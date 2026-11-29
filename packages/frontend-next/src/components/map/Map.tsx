@@ -1,6 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './Map.css';
 
+import { basemapBounds } from '@freifahren/cities';
 import maplibregl, { type StyleSpecification } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import { useEffect, useRef, useState } from 'react';
@@ -43,6 +44,10 @@ const INITIAL_VIEW = {
 
 // Keep the city in view: stop users from zooming out past the metro-area level.
 const MIN_ZOOM = 10;
+
+// The basemap archive ends at these bounds, so the camera stays inside them: beyond is only the
+// empty background. On a viewport larger than the bounds this also raises the minimum zoom.
+const MAX_BOUNDS = basemapBounds(currentCity.map);
 
 // Cap render resolution at 2x: iPhones report devicePixelRatio 3 (~9x the CSS pixels), the dominant
 // GPU/CPU cost and the first thing iOS Low Power Mode throttles. 2x stays crisp but ~halves the work.
@@ -113,6 +118,7 @@ export function MapView() {
         // even when their browser supports the rest of the app. Do not force contextType: 'webgl2'.
         initialViewState={INITIAL_VIEW}
         minZoom={MIN_ZOOM}
+        maxBounds={MAX_BOUNDS}
         mapStyle={mapStyle}
         pixelRatio={PIXEL_RATIO}
         // 0 disables MapLibre's label cross-fade, which otherwise re-renders frames after every

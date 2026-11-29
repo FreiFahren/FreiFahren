@@ -65,12 +65,16 @@ export const BERLIN: CityConfig = {
     map: {
         center: [13.388, 52.5162],
         zoom: 11,
-        // Approximate S-Bahn-network extent [west, south, east, north].
-        bounds: [13.088, 52.338, 13.761, 52.675],
+        // S-Bahn-network extent plus a margin [west, south, east, north]: Potsdam, Oranienburg,
+        // Strausberg Nord and Königs Wusterhausen all lie in Brandenburg.
+        bounds: [12.98, 52.25, 14.0, 52.8],
         styleUrl: 'https://tiles.freifahren.org/styles/berlin.json',
     },
     tiles: {
-        osmUrl: 'https://download.geofabrik.de/europe/germany/berlin-latest.osm.pbf',
+        // The Berlin extract ends at the state border, which the network crosses. Geofabrik's
+        // Brandenburg extract includes Berlin.
+        osmUrl: 'https://download.geofabrik.de/europe/germany/brandenburg-latest.osm.pbf',
+        clipToMapBounds: true,
     },
     seed: {
         adminLevel: '^[4-6]$',

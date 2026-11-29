@@ -160,10 +160,26 @@ export interface CityMap {
     center: LngLat
     /** Initial zoom level. */
     zoom: number
-    /** Metro-area extent. Used for optional tile cropping. */
+    /** Metro-area extent. It has to contain every seeded station; see `basemapBounds`. */
     bounds: BBox
     /** URL of the MapLibre style JSON served by the tile-server. */
     styleUrl: string
+}
+
+// About 1.7 km in `[longitude, latitude]` degrees. A selected station is framed above the detail
+// sheet at street zoom, which takes more than half a screen of map on every side of it.
+const BASEMAP_MARGIN: LngLat = [0.025, 0.015]
+
+/**
+ * The box the basemap archive is cropped to and the app keeps the camera inside: `map.bounds`
+ * plus a margin, so a station on the edge of the bounds can still be brought to the middle of
+ * the screen without the camera leaving the basemap.
+ */
+export function basemapBounds(map: CityMap): [number, number, number, number] {
+    const [west, south, east, north] = map.bounds
+    const [lng, lat] = BASEMAP_MARGIN
+    const round = (degrees: number) => Number(degrees.toFixed(6))
+    return [round(west - lng), round(south - lat), round(east + lng), round(north + lat)]
 }
 
 /**
