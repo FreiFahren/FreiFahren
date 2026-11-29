@@ -103,15 +103,14 @@ jobs:
                       echo "Skipping style cache purge (CLOUDFLARE_ZONE_ID or CLOUDFLARE_API_TOKEN not set)"
                       exit 0
                   fi
-                  files=""
-                  for f in dist/*.pmtiles; do
-                      city="$(basename "$f" .pmtiles)"
-                      files="${files:+$files,}\"${TILES_BASE_URL%/}/styles/$city.json\""
-                  done
+                  # R2 caches styles separately per Origin. URL purges leave those browser variants
+                  # stale; a prefix purge clears every variant without evicting immutable archives.
+                  prefix="${TILES_BASE_URL#*://}"
+                  payload="$(jq -n --arg prefix "${prefix%/}/styles/" '{prefixes: [$prefix]}')"
                   response="$(curl -sS -X POST \
                       "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/purge_cache" \
                       -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
                       -H "Content-Type: application/json" \
-                      --data "{\"files\":[$files]}")"
+                      --data "$payload")"
                   echo "$response"
                   echo "$response" | grep -q '"success":true'
