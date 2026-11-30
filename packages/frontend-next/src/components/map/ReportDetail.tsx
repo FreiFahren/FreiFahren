@@ -8,9 +8,12 @@ import { lineInsightsQueryOptions, stationInsightsQueryOptions } from '@/api/ins
 import { formatElapsed, useReports, useStationReportCount } from '@/api/reports';
 import { type Station, useLines, useStations, useStationDistance } from '@/api/transit';
 import { LineBadge } from '@/components/transit/LineBadge';
+import { MatchingReportsDisclosure } from '@/components/reports/matching-reports-disclosure';
 import { CardContent } from '@freifahren/ui/card';
 import { useGeolocation } from '@/contexts/Geolocation.context';
 import { useModalViewDuration } from '@/hooks/useModalViewDuration';
+import { useMatchingReports } from '@/hooks/use-matching-reports';
+import { reportKey, type ReportReference } from '@/lib/matching-reports';
 import { track } from '@/lib/analytics';
 import { currentCity } from '@/lib/city';
 import { Route as LineDetailRoute } from '@/routes/_map/line/$lineName';
@@ -28,6 +31,15 @@ type ReportDetailProps = {
 // Telegram group the reports are synced with.
 const REPORTS_GROUP_HANDLE = currentCity.community.telegramHandle;
 
+function ReportMatchingReports({ report }: { report: ReportReference }) {
+  const { matches } = useMatchingReports(report);
+  return matches.length > 0 ? (
+    <CardContent className="px-0">
+      <MatchingReportsDisclosure report={report} matches={matches} />
+    </CardContent>
+  ) : null;
+}
+
 export function ReportDetail({ station, onClose }: ReportDetailProps) {
   const { t } = useTranslation(NAMESPACE);
   const queryClient = useQueryClient();
@@ -36,7 +48,7 @@ export function ReportDetail({ station, onClose }: ReportDetailProps) {
   const { data: lines } = useLines();
   const { data: stations } = useStations();
   const { data: numberOfReports } = useStationReportCount(station.id);
-  const { position } = useGeolocation();
+  const { position, status } = useGeolocation();
   // Stations between the user's nearest station and this report; absent until location is shared
   // and the lookup resolves (and stays absent if the backend can't route between them).
   const { data: stationDistance } = useStationDistance(station.id, position);
@@ -86,7 +98,7 @@ export function ReportDetail({ station, onClose }: ReportDetailProps) {
           >
             <LineBadge name={lineName} />
             {directionName && <span className="text-sm font-semibold">{directionName}</span>}
-            <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
+            <ChevronRight className="text-muted-foreground ml-auto size-4 shrink-0" aria-hidden />
           </Link>
         </CardContent>
       ) : (
@@ -96,33 +108,29 @@ export function ReportDetail({ station, onClose }: ReportDetailProps) {
           </CardContent>
         )
       )}
-      <CardContent className="space-y-1">
-        {report && (
-          <p className="text-muted-foreground text-sm">{formatElapsed(report.timestamp, t)}</p>
-        )}
-        {/* Reserve the line height so the distance resolving in does not shift layout. */}
-        <p className="text-muted-foreground flex min-h-5 items-center gap-1 text-sm">
-          {stationDistance !== undefined && (
-            <>
-              <MapPin className="size-3.5 shrink-0" />
-              {stationDistance <= 1
-                ? t('oneStationAway')
-                : t('stationsAway', { count: stationDistance })}
-            </>
-          )}
-        </p>
-        {/* Reserve the line height so the count loading in does not shift layout. */}
-        <p className="min-h-5 text-sm">
+      <CardContent className="text-muted-foreground space-y-1 text-sm">
+        <div className="flex items-center justify-between gap-4">
+          {report && <p>{formatElapsed(report.timestamp, t)}</p>}
           {numberOfReports !== undefined && numberOfReports > 0 && (
-            <>
-              <span className="font-semibold">
-                {numberOfReports} {t('times')}
-              </span>{' '}
-              {t('thisWeek')}
-            </>
+            <p className="ml-auto">{t('weeklyReports', { count: numberOfReports })}</p>
           )}
-        </p>
+        </div>
+        {(position || status === 'loading') && (
+          <p className="flex min-h-5 items-center gap-1">
+            {stationDistance !== undefined && (
+              <>
+                <MapPin className="size-3.5 shrink-0" aria-hidden />
+                {stationDistance <= 1
+                  ? t('oneStationAway')
+                  : t('stationsAway', { count: stationDistance })}
+              </>
+            )}
+          </p>
+        )}
       </CardContent>
+      {report && !report.isPredicted && !report.optimisticId && (
+        <ReportMatchingReports key={reportKey(report)} report={report} />
+      )}
       <CardContent className="text-muted-foreground flex items-end justify-between gap-3 text-xs">
         <div className="space-y-0.5">
           <p>{t('inviteText')}</p>

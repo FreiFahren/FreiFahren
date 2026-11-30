@@ -4,6 +4,12 @@ export const NAMESPACE = 'reports';
 
 i18n.addResourceBundle('en', NAMESPACE, {
   title: 'Reports',
+  matchingTitle: 'Matching reports',
+  clearMatching: 'All reports',
+  emptyMatching: 'No matching reports available.',
+  loadingMatching: 'Loading…',
+  matchingError: 'Could not load reports.',
+  retry: 'Try again',
   summaryCount: 'reports · last 24 h',
   tabSummary: 'Summary',
   tabLines: 'Lines',
@@ -27,6 +33,12 @@ i18n.addResourceBundle('en', NAMESPACE, {
 
 i18n.addResourceBundle('de', NAMESPACE, {
   title: 'Meldungen',
+  matchingTitle: 'Passende Meldungen',
+  clearMatching: 'Alle Meldungen',
+  emptyMatching: 'Keine passenden Meldungen verfügbar.',
+  loadingMatching: 'Laden…',
+  matchingError: 'Meldungen konnten nicht geladen werden.',
+  retry: 'Erneut versuchen',
   summaryCount: 'Meldungen · letzte 24 Std.',
   tabSummary: 'Übersicht',
   tabLines: 'Linien',

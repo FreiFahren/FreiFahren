@@ -1,27 +1,36 @@
 import { Link } from '@tanstack/react-router';
 import { ChevronRight } from 'lucide-react';
-import { type CSSProperties, type Ref } from 'react';
+import { cn } from '@freifahren/ui/cn';
+import { type CSSProperties, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { formatElapsed, type Report } from '@/api/reports';
 import { useLines, useStations } from '@/api/transit';
 import { track } from '@/lib/analytics';
 import { selectionTap } from '@/lib/haptics';
+import type { ReportReference } from '@/lib/matching-reports';
 import { LineBadge } from '@/components/transit/LineBadge';
 import { Route as ReportDetailRoute } from '@/routes/_map/reports/$stationId';
 import { Route as StationRoute } from '@/routes/_map/station/$stationId';
+import { Route as ReportsRoute } from '@/routes/reports/stations';
 
 import { NAMESPACE } from './Reports.i18n';
 
 export function ReportRow({
   report,
   recent,
+  compact = false,
+  source = 'reports_list',
+  matchingReport,
   ref,
   style,
   dataIndex,
 }: {
-  report: Report;
+  report: Pick<Report, 'stationId' | 'lineId' | 'directionId' | 'timestamp'>;
   recent: boolean;
+  compact?: boolean;
+  source?: 'reports_list' | 'report';
+  matchingReport?: ReportReference;
   // Optional hooks so the row can be positioned by a virtualizer (absolute style + measure ref).
   ref?: Ref<HTMLLIElement>;
   style?: CSSProperties;
@@ -40,14 +49,18 @@ export function ReportRow({
   const content = (
     <>
       <div className="flex items-center gap-3">
-        {lineName && <LineBadge name={lineName} />}
-        <span className="flex-1 truncate text-base">{stationName}</span>
-        <span className="text-muted-foreground shrink-0 text-sm">
+        {lineName && <LineBadge name={lineName} className={compact ? 'h-5 w-8 px-1' : undefined} />}
+        <span className={cn('min-w-0 flex-1 truncate', compact ? 'text-sm' : 'text-base')}>
+          {stationName}
+        </span>
+        <span className={cn('text-muted-foreground shrink-0', compact ? 'text-xs' : 'text-sm')}>
           {formatElapsed(report.timestamp, t)}
         </span>
-        <ChevronRight className="text-muted-foreground size-4 shrink-0" />
+        <ChevronRight
+          className={cn('text-muted-foreground shrink-0', compact ? 'size-3.5' : 'size-4')}
+        />
       </div>
-      {directionName && (
+      {!compact && directionName && (
         <p className="text-muted-foreground text-sm">{t('direction', { name: directionName })}</p>
       )}
     </>
@@ -60,31 +73,57 @@ export function ReportRow({
       has_line: report.lineId !== null,
       has_direction: report.directionId !== null,
     });
-    if (opensStationDetail) track('station_selected', { source: 'reports_list' });
+    if (opensStationDetail) track('station_selected', { source });
   };
 
-  // A report from the last hour opens the live report view; older ones fall back to the station.
+  const rowClassName = cn(
+    'flex flex-col gap-1 px-4',
+    compact ? 'hover:bg-muted/70 min-h-9 py-1.5' : 'py-3',
+  );
+  let link: ReactNode;
+  if (matchingReport !== undefined) {
+    link = (
+      <Link
+        to={ReportsRoute.to}
+        search={{ matchingReport }}
+        className={rowClassName}
+        onClick={() => trackSelection(false)}
+      >
+        {content}
+      </Link>
+    );
+  } else if (recent) {
+    link = (
+      <Link
+        to={ReportDetailRoute.to}
+        params={{ stationId: report.stationId }}
+        className={rowClassName}
+        onClick={() => trackSelection(false)}
+      >
+        {content}
+      </Link>
+    );
+  } else {
+    link = (
+      <Link
+        to={StationRoute.to}
+        params={{ stationId: report.stationId }}
+        className={rowClassName}
+        onClick={() => trackSelection(true)}
+      >
+        {content}
+      </Link>
+    );
+  }
+
   return (
-    <li ref={ref} data-index={dataIndex} style={style} className="border-border/60 border-b">
-      {recent ? (
-        <Link
-          to={ReportDetailRoute.to}
-          params={{ stationId: report.stationId }}
-          className="flex flex-col gap-1 px-4 py-3"
-          onClick={() => trackSelection(false)}
-        >
-          {content}
-        </Link>
-      ) : (
-        <Link
-          to={StationRoute.to}
-          params={{ stationId: report.stationId }}
-          className="flex flex-col gap-1 px-4 py-3"
-          onClick={() => trackSelection(true)}
-        >
-          {content}
-        </Link>
-      )}
+    <li
+      ref={ref}
+      data-index={dataIndex}
+      style={style}
+      className={compact ? undefined : 'border-border/60 border-b'}
+    >
+      {link}
     </li>
   );
 }
