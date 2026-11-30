@@ -13,6 +13,8 @@ import { CardContent } from '@freifahren/ui/card';
 import { useGeolocation } from '@/contexts/Geolocation.context';
 import { useModalViewDuration } from '@/hooks/useModalViewDuration';
 import { useMatchingReports } from '@/hooks/use-matching-reports';
+import { useNow } from '@/hooks/useNow';
+import { isReportLive, REPORT_RECOMPUTE_INTERVAL_MS } from '@/lib/report-decay';
 import { reportKey, type ReportReference } from '@/lib/matching-reports';
 import { track } from '@/lib/analytics';
 import { currentCity } from '@/lib/city';
@@ -45,6 +47,7 @@ export function ReportDetail({ station, onClose }: ReportDetailProps) {
   const queryClient = useQueryClient();
   useModalViewDuration('report');
   const { data: reports } = useReports({ mode: 'live' });
+  const now = useNow(REPORT_RECOMPUTE_INTERVAL_MS);
   const { data: lines } = useLines();
   const { data: stations } = useStations();
   const { data: numberOfReports } = useStationReportCount(station.id);
@@ -54,7 +57,7 @@ export function ReportDetail({ station, onClose }: ReportDetailProps) {
   const { data: stationDistance } = useStationDistance(station.id, position);
 
   const report = (reports ?? [])
-    .filter((r) => r.stationId === station.id)
+    .filter((r) => r.stationId === station.id && isReportLive(r, now))
     .sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0];
 
   const lineName = report?.lineId

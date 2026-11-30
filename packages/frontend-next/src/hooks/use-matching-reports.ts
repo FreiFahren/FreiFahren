@@ -1,32 +1,60 @@
 import { useQueryClient } from '@tanstack/react-query';
 
-import { DAY_MS, reportsQueryKey, useReports } from '@/api/reports';
+import { DAY_MS, reportsQueryKey, useReports, type Report } from '@/api/reports';
 import { useLines, useSegments } from '@/api/transit';
-import { findMatchingReports, reportKey, type ReportReference } from '@/lib/matching-reports';
+import {
+  findMatchingReports,
+  isRecentMatchingReport,
+  reportKey,
+  type ReportReference,
+} from '@/lib/matching-reports';
+import { REPORT_RECOMPUTE_INTERVAL_MS } from '@/lib/report-decay';
+import { useNow } from '@/hooks/useNow';
+
+function matchingCandidates(
+  live: readonly Report[],
+  history: readonly Report[],
+  reference: ReportReference,
+): Report[] {
+  const candidates = new Map<string, Report>();
+  for (const report of history) {
+    if (isRecentMatchingReport(reference, report)) candidates.set(reportKey(report), report);
+  }
+  for (const report of live) candidates.set(reportKey(report), report);
+  return [...candidates.values()];
+}
 
 export function useMatchingReports(reference: ReportReference) {
   const queryClient = useQueryClient();
+  const live = useReports({ mode: 'live' });
   const history = useReports({ mode: 'history', timeframeMs: DAY_MS });
+  const now = useNow(REPORT_RECOMPUTE_INTERVAL_MS);
   const lines = useLines();
   const segments = useSegments();
-  const target = history.data?.find(
+  const target = live.data?.find(
     (report) =>
       !report.isPredicted && !report.optimisticId && reportKey(report) === reportKey(reference),
   );
   const matches =
-    target && history.data && lines.data && segments.data
+    target && live.data && lines.data && segments.data
       ? findMatchingReports(
           target,
-          history.data,
+          matchingCandidates(live.data, history.data ?? [], reference),
           lines.data,
           segments.data.features.map((segment) => segment.properties),
+          now,
         )
       : [];
   return {
     matches,
-    isPending: history.isLoading || lines.isPending || segments.isPending,
+    isPending:
+      live.isLoading ||
+      lines.isPending ||
+      segments.isPending ||
+      (history.isLoading && matches.length === 0),
     isError:
-      (history.isError && !history.hasCompleteData) ||
+      (live.isError && live.data === undefined) ||
+      (history.isError && !history.hasCompleteData && matches.length === 0) ||
       (lines.isError && lines.data === undefined) ||
       (segments.isError && segments.data === undefined),
     refetch: () =>

@@ -8,6 +8,8 @@ import { formatElapsed, type Report } from '@/api/reports';
 import { useLines, useStations } from '@/api/transit';
 import { track } from '@/lib/analytics';
 import { selectionTap } from '@/lib/haptics';
+import { useNow } from '@/hooks/useNow';
+import { isReportLive, REPORT_RECOMPUTE_INTERVAL_MS } from '@/lib/report-decay';
 import type { ReportReference } from '@/lib/matching-reports';
 import { LineBadge } from '@/components/transit/LineBadge';
 import { Route as ReportDetailRoute } from '@/routes/_map/reports/$stationId';
@@ -18,7 +20,6 @@ import { NAMESPACE } from './Reports.i18n';
 
 export function ReportRow({
   report,
-  recent,
   compact = false,
   source = 'reports_list',
   matchingReport,
@@ -27,8 +28,7 @@ export function ReportRow({
   style,
   dataIndex,
 }: {
-  report: Pick<Report, 'stationId' | 'lineId' | 'directionId' | 'timestamp'>;
-  recent: boolean;
+  report: Pick<Report, 'stationId' | 'lineId' | 'directionId' | 'timestamp' | 'expiresAt'>;
   compact?: boolean;
   source?: 'reports_list' | 'report';
   matchingReport?: { report: ReportReference; viewId: string };
@@ -39,6 +39,7 @@ export function ReportRow({
   dataIndex?: number;
 }) {
   const { t } = useTranslation(NAMESPACE);
+  const now = useNow(REPORT_RECOMPUTE_INTERVAL_MS);
   const { data: lines } = useLines();
   const { data: stations } = useStations();
 
@@ -95,7 +96,7 @@ export function ReportRow({
         {content}
       </Link>
     );
-  } else if (recent) {
+  } else if (isReportLive(report, now)) {
     link = (
       <Link
         to={ReportDetailRoute.to}

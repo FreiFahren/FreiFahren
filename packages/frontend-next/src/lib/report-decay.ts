@@ -8,6 +8,14 @@
  * report looks on its way out is purely presentation, and lives here.
  */
 
+import type { Report } from '@/api/reports';
+
+/** Shared cadence for the map, report count, and matching disclosures. */
+export const REPORT_RECOMPUTE_INTERVAL_MS = 30 * 1000;
+
+export const isReportLive = (report: Pick<Report, 'expiresAt'>, nowMs: number): boolean =>
+  report.expiresAt === null || new Date(report.expiresAt).getTime() > nowMs;
+
 export type DecayableReport = {
   stationId: string;
   lineId: string | null;

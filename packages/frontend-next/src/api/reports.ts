@@ -181,10 +181,6 @@ function replaceOptimisticReportInCache(
   }
 }
 
-/** Whether a report is still current, as opposed to something that merely happened in the window. */
-export const isReportLive = (report: Report, nowMs: number): boolean =>
-  report.expiresAt === null || new Date(report.expiresAt).getTime() > nowMs;
-
 /**
  * Human-readable "time since" for a report timestamp, using the caller's i18n `t`. The
  * caller's namespace must provide the keys `now`, `minutesAgo`, `moreThan45Min`, and

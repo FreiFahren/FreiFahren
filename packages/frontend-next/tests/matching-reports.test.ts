@@ -6,6 +6,7 @@ import { findMatchingReports, parseReportReference, reportKey } from '@/lib/matc
 
 const minute = 60_000;
 const start = Date.parse('2026-11-29T12:00:00Z');
+const now = start + 50 * minute;
 const stations = [
   'hermannplatz',
   'schoenleinstrasse',
@@ -23,7 +24,7 @@ const report = (stationId: string, at: number, overrides: Partial<Report> = {}):
   lineId: 'U8',
   directionId: 'wittenau',
   isPredicted: false,
-  expiresAt: new Date(start + (at + 15) * minute).toISOString(),
+  expiresAt: new Date(start + (at + 60) * minute).toISOString(),
   ...overrides,
 });
 const target = report('moritzplatz', 20);
@@ -34,10 +35,10 @@ describe('matching reports', () => {
     const later = report('zoo', 17 + 37 / 60, { lineId: 'U9', directionId: null });
     const u9 = [{ id: 'U9', isCircular: false }];
     const stops = [{ line: 'U9', from: 'hansaplatz', to: 'zoo' }];
-    expect(findMatchingReports(earlier, [earlier, later], u9, stops)).toEqual([
+    expect(findMatchingReports(earlier, [earlier, later], u9, stops, now)).toEqual([
       { kind: 'direction', agreement: 'unknown', report: later },
     ]);
-    expect(findMatchingReports(later, [earlier, later], u9, stops)).toEqual([
+    expect(findMatchingReports(later, [earlier, later], u9, stops, now)).toEqual([
       { kind: 'direction', agreement: 'unknown', report: earlier },
     ]);
   });
@@ -48,16 +49,42 @@ describe('matching reports', () => {
       const ineligible = { ...target, ...overrides };
       const earlier = report('kotti', 15);
       const history = [earlier, ineligible];
-      expect(findMatchingReports(ineligible, history, lines, segments)).toEqual([]);
-      expect(findMatchingReports(earlier, history, lines, segments)).toEqual([]);
+      expect(findMatchingReports(ineligible, history, lines, segments, now)).toEqual([]);
+      expect(findMatchingReports(earlier, history, lines, segments, now)).toEqual([]);
     },
   );
 
-  it('finds Kotti to Moritzplatz five minutes later, including expired supporting reports', () => {
-    const earlier = report('kotti', 15, { expiresAt: new Date(start + 19 * minute).toISOString() });
-    expect(findMatchingReports(target, [target, earlier], lines, segments)).toEqual([
-      { kind: 'direction', agreement: 'matching', report: earlier },
-    ]);
+  it('keeps recent expired support but requires the selected report to remain live', () => {
+    const earlier = report('kotti', 15, { expiresAt: new Date(now + 1).toISOString() });
+    expect(findMatchingReports(target, [target, earlier], lines, segments, now)).toHaveLength(1);
+    expect(findMatchingReports(target, [target, earlier], lines, segments, now + 1)).toHaveLength(
+      1,
+    );
+    expect(findMatchingReports(earlier, [target, earlier], lines, segments, now + 1)).toEqual([]);
+    const expiredTarget = { ...target, expiresAt: new Date(now).toISOString() };
+    expect(
+      findMatchingReports(expiredTarget, [earlier, expiredTarget], lines, segments, now),
+    ).toEqual([]);
+  });
+
+  it('accepts expired support at a twenty-minute gap but rejects it beyond that gap', () => {
+    const earlier = report('kotti', 0, { expiresAt: new Date(now - 1).toISOString() });
+    expect(
+      findMatchingReports(report('moritzplatz', 20), [earlier], lines, segments, now),
+    ).toHaveLength(1);
+    expect(
+      findMatchingReports(report('moritzplatz', 20.001), [earlier], lines, segments, now),
+    ).toEqual([]);
+  });
+
+  it('uses the same twenty-minute fallback for expired same-station support', () => {
+    const earlier = report('moritzplatz', 0, { expiresAt: new Date(now - 1).toISOString() });
+    expect(
+      findMatchingReports(report('moritzplatz', 20), [earlier], lines, segments, now),
+    ).toHaveLength(1);
+    expect(
+      findMatchingReports(report('moritzplatz', 20.001), [earlier], lines, segments, now),
+    ).toEqual([]);
   });
 
   it('returns multiple matching reports newest first and removes duplicate observations', () => {
@@ -67,7 +94,7 @@ describe('matching reports', () => {
       report('schoenleinstrasse', 14),
     ];
     expect(
-      findMatchingReports(target, [target, ...reports, reports[0]], lines, segments).map(
+      findMatchingReports(target, [target, ...reports, reports[0]], lines, segments, now).map(
         (m) => m.report.stationId,
       ),
     ).toEqual(['kotti', 'schoenleinstrasse', 'hermannplatz']);
@@ -75,7 +102,13 @@ describe('matching reports', () => {
 
   it('accepts different destinations that describe the same forward direction', () => {
     expect(
-      findMatchingReports(target, [report('kotti', 15, { directionId: 'alex' })], lines, segments),
+      findMatchingReports(
+        target,
+        [report('kotti', 15, { directionId: 'alex' })],
+        lines,
+        segments,
+        now,
+      ),
     ).toHaveLength(1);
   });
 
@@ -86,10 +119,17 @@ describe('matching reports', () => {
         [report('kotti', 15)],
         lines,
         segments,
+        now,
       )[0],
     ).toMatchObject({ kind: 'direction', agreement: 'toward' });
     expect(
-      findMatchingReports(target, [report('kotti', 15, { directionId: null })], lines, segments),
+      findMatchingReports(
+        target,
+        [report('kotti', 15, { directionId: null })],
+        lines,
+        segments,
+        now,
+      ),
     ).toEqual([
       {
         kind: 'direction',
@@ -103,6 +143,7 @@ describe('matching reports', () => {
         [report('kotti', 15, { directionId: null })],
         lines,
         segments,
+        now,
       )[0],
     ).toMatchObject({ kind: 'direction', agreement: 'unknown' });
   });
@@ -117,6 +158,7 @@ describe('matching reports', () => {
         ],
         lines,
         segments,
+        now,
       ),
     ).toEqual([]);
   });
@@ -128,34 +170,27 @@ describe('matching reports', () => {
         [report('kotti', 15)],
         lines,
         segments,
+        now,
       ),
     ).toEqual([{ kind: 'direction', agreement: 'toward', report: report('kotti', 15) }]);
   });
 
-  it('uses the inclusive twenty-minute pair window in both chronological directions', () => {
+  it('matches reports forty minutes apart while both remain live', () => {
+    const earlier = report('kotti', 0);
+    const later = report('moritzplatz', 40);
     expect(
-      findMatchingReports(
-        target,
-        [
-          report('kotti', 0),
-          report('kotti', 18),
-          report('kotti', -0.001),
-          report('kotti', 18.001),
-          report('kotti', 19.999),
-          report('kotti', 20),
-          report('kotti', 21),
-          report('heinrich-heine', 40),
-          report('heinrich-heine', 40.001),
-        ],
-        lines,
-        segments,
-      ).map((m) => m.report.timestamp),
-    ).toEqual([
-      report('heinrich-heine', 40).timestamp,
-      report('kotti', 19.999).timestamp,
-      report('kotti', 18.001).timestamp,
-      report('kotti', 18).timestamp,
-      report('kotti', 0).timestamp,
+      findMatchingReports(earlier, [earlier, later], lines, segments, now).map((m) => m.report),
+    ).toEqual([later]);
+    expect(
+      findMatchingReports(later, [earlier, later], lines, segments, now).map((m) => m.report),
+    ).toEqual([earlier]);
+  });
+
+  it('matches same-station reports forty minutes apart while both remain live', () => {
+    const earlier = report('moritzplatz', 0);
+    const later = report('moritzplatz', 40, { directionId: 'hermannplatz' });
+    expect(findMatchingReports(later, [earlier, later], lines, segments, now)).toEqual([
+      { kind: 'same_station', report: earlier },
     ]);
   });
 
@@ -199,10 +234,10 @@ describe('matching reports', () => {
     },
     { name: 'equal timestamps', earlier: report('kotti', 20), later: target, matches: false },
     {
-      name: 'an expired pair window',
+      name: 'a live pair more than twenty minutes apart',
       earlier: report('kotti', -0.001),
       later: target,
-      matches: false,
+      matches: true,
     },
     {
       name: 'too many stops',
@@ -214,12 +249,12 @@ describe('matching reports', () => {
     'is symmetric for $name while evaluating the earlier report first',
     ({ earlier, later, matches }) => {
       const history = [earlier, later];
-      expect(findMatchingReports(earlier, history, lines, segments).map((m) => m.report)).toEqual(
-        matches ? [later] : [],
-      );
-      expect(findMatchingReports(later, history, lines, segments).map((m) => m.report)).toEqual(
-        matches ? [earlier] : [],
-      );
+      expect(
+        findMatchingReports(earlier, history, lines, segments, now).map((m) => m.report),
+      ).toEqual(matches ? [later] : []);
+      expect(
+        findMatchingReports(later, history, lines, segments, now).map((m) => m.report),
+      ).toEqual(matches ? [earlier] : []);
     },
   );
 
@@ -227,18 +262,18 @@ describe('matching reports', () => {
     const earlier = report('kotti', 15);
     const later = report('heinrich-heine', 25);
     expect(
-      findMatchingReports(target, [later, earlier, later, target], lines, segments).map(
+      findMatchingReports(target, [later, earlier, later, target], lines, segments, now).map(
         (m) => m.report,
       ),
     ).toEqual([later, earlier]);
   });
 
   it('permits up to three stops without treating submission gaps as travel times', () => {
-    expect(findMatchingReports(target, [report('hermannplatz', 17)], lines, segments)).toHaveLength(
-      1,
-    );
     expect(
-      findMatchingReports(target, [report('hermannplatz', 19.999)], lines, segments),
+      findMatchingReports(target, [report('hermannplatz', 17)], lines, segments, now),
+    ).toHaveLength(1);
+    expect(
+      findMatchingReports(target, [report('hermannplatz', 19.999)], lines, segments, now),
     ).toHaveLength(1);
     expect(
       findMatchingReports(
@@ -246,11 +281,12 @@ describe('matching reports', () => {
         [report('hermannplatz', 10)],
         lines,
         segments,
+        now,
       ),
     ).toEqual([]);
   });
 
-  it('allows short gaps and opposing directions at the same station within ten minutes', () => {
+  it('allows all live same-station reports with compatible lines', () => {
     const older = report('moritzplatz', 10);
     expect(
       findMatchingReports(
@@ -264,10 +300,17 @@ describe('matching reports', () => {
         ],
         lines,
         segments,
+        now,
       ).map((m) => m.kind),
-    ).toEqual(['same_station', 'same_station', 'same_station', 'same_station']);
+    ).toEqual(['same_station', 'same_station', 'same_station', 'same_station', 'same_station']);
     expect(
-      findMatchingReports(target, [report('moritzplatz', 15, { lineId: 'U1' })], lines, segments),
+      findMatchingReports(
+        target,
+        [report('moritzplatz', 15, { lineId: 'U1' })],
+        lines,
+        segments,
+        now,
+      ),
     ).toEqual([]);
   });
 
@@ -282,6 +325,7 @@ describe('matching reports', () => {
         ],
         lines,
         segments,
+        now,
       ),
     ).toEqual([]);
   });
@@ -293,6 +337,7 @@ describe('matching reports', () => {
         [report('kotti', 15)],
         [{ id: 'U8', isCircular: true }],
         segments,
+        now,
       ),
     ).toEqual([]);
     const fork = [
@@ -308,6 +353,7 @@ describe('matching reports', () => {
         [report('a', 15, { directionId: 'e' })],
         lines,
         fork,
+        now,
       ),
     ).toEqual([]);
   });
@@ -319,6 +365,7 @@ describe('matching reports', () => {
         [report('kotti', 15, { directionId: 'also-unknown' })],
         lines,
         segments,
+        now,
       ),
     ).toEqual([]);
     expect(
@@ -327,6 +374,7 @@ describe('matching reports', () => {
         [report('kotti', 15)],
         lines,
         segments,
+        now,
       ),
     ).toEqual([{ kind: 'direction', agreement: 'toward', report: report('kotti', 15) }]);
   });

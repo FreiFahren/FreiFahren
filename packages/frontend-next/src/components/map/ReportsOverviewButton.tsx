@@ -1,13 +1,13 @@
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
-import { isReportLive, useReports } from '@/api/reports';
+import { useReports } from '@/api/reports';
 import { useLines, useStations } from '@/api/transit';
 import { LineBadge } from '@/components/transit/LineBadge';
 import { Button } from '@freifahren/ui/button';
 import { PulseDot } from '@freifahren/ui/pulse-dot';
 import { useNow } from '@/hooks/useNow';
-import { REPORT_RECOMPUTE_INTERVAL_MS } from '@/hooks/useReportsLayer';
+import { isReportLive, REPORT_RECOMPUTE_INTERVAL_MS } from '@/lib/report-decay';
 import { markReportViewed, useReportViewed } from '@/lib/viewed-reports';
 import { Route as ReportsSummaryRoute } from '@/routes/reports/index';
 

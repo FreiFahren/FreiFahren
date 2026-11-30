@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { DAY_MS, HOUR_MS, useReports } from '@/api/reports';
+import { DAY_MS, useReports } from '@/api/reports';
 import {
   ClearSelectionButton,
   LineBadgePicker,
@@ -22,8 +22,6 @@ import { useReportLineFilter } from './use-report-line-filter';
 export function ReportsList() {
   const { t } = useTranslation(NAMESPACE);
   const { data: reports } = useReports({ mode: 'history', timeframeMs: DAY_MS });
-  // A report is "recent" if it falls in the last-hour window (shares the cache, no extra fetch).
-  const { data: recentReports } = useReports({ mode: 'history', timeframeMs: HOUR_MS });
   const {
     activeLine,
     filteredReports: filtered,
@@ -35,9 +33,6 @@ export function ReportsList() {
     togglePicker,
     visibleLines,
   } = useReportLineFilter(reports);
-  const recentKeys = new Set(
-    (recentReports ?? []).map((report) => `${report.stationId}-${report.timestamp}`),
-  );
 
   const sortedFiltered = filtered.slice().sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 
@@ -126,7 +121,6 @@ export function ReportsList() {
                     transform: `translateY(${virtualRow.start}px)`,
                   }}
                   report={report}
-                  recent={recentKeys.has(key)}
                 />
               );
             })}

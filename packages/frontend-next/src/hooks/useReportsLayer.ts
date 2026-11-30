@@ -6,14 +6,12 @@ import { useReports } from '@/api/reports';
 import { useLines, useStations } from '@/api/transit';
 import { useReportSimulation } from '@/contexts/ReportSimulation.context';
 import { useNow } from '@/hooks/useNow';
+import { REPORT_RECOMPUTE_INTERVAL_MS } from '@/lib/report-decay';
 import { type ReportPointProps, reportsToGeoJSON } from '@/lib/reports-to-geojson';
 import { useIsReportViewed } from '@/lib/viewed-reports';
 import { Route as ReportDetailRoute } from '@/routes/_map/reports/$stationId';
 
 export type { ReportPointProps } from '@/lib/reports-to-geojson';
-
-/** How often anything showing live reports re-reads the clock to roll expiry and fade forward. */
-export const REPORT_RECOMPUTE_INTERVAL_MS = 30 * 1000;
 
 export const REPORTS_HIT_LAYER_ID = 'reports-hit';
 export const REPORTS_CIRCLE_LAYER_ID = 'reports-circle';

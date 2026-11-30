@@ -19,7 +19,7 @@ const { requests, reports, lines, segments, failures, location } = vi.hoisted(()
       lineId: 'U8',
       directionId: 'wittenau',
       isPredicted: false,
-      expiresAt: new Date(now + 60_000).toISOString(),
+      expiresAt: new Date(now + 120_000).toISOString(),
     },
     {
       stationId: 'kotti',
@@ -27,7 +27,7 @@ const { requests, reports, lines, segments, failures, location } = vi.hoisted(()
       lineId: 'U8',
       directionId: 'wittenau',
       isPredicted: false,
-      expiresAt: new Date(now - 60_000).toISOString(),
+      expiresAt: new Date(now + 30_000).toISOString(),
     },
   ];
   return {
@@ -69,12 +69,21 @@ vi.mock('../src/api/client', () => ({
     if (failures.enabled) throw new Error('Offline');
     if (path.startsWith('/v0/reports?')) {
       const params = new URL(path, 'https://api.test').searchParams;
+      if (params.get('mode') === 'live') return reports;
       const from = Date.parse(params.get('from') ?? '');
       const to = Date.parse(params.get('to') ?? '');
       return reports.filter(
         (report) => Date.parse(report.timestamp) >= from && Date.parse(report.timestamp) <= to,
       );
     }
+    if (path === '/v0/transit/stations')
+      return {
+        kotti: {
+          name: 'Kottbusser Tor',
+          coordinates: { latitude: 0, longitude: 0 },
+          lines: ['U8'],
+        },
+      };
     if (path === '/v0/transit/lines') return lines;
     if (path === '/v0/transit/segments') return segments;
     throw new Error(`Unexpected request: ${path}`);
@@ -110,13 +119,23 @@ import { linesQueryOptions, segmentsQueryOptions, stationsQueryOptions } from '.
 import { useMatchingReports } from '../src/hooks/use-matching-reports';
 import { MatchingReports } from '../src/components/reports/matching-reports';
 import { ReportDetail } from '../src/components/map/ReportDetail';
+import { ReportsSummary } from '../src/components/reports/ReportsSummary';
+import { REPORT_RECOMPUTE_INTERVAL_MS } from '../src/lib/report-decay';
 
-async function renderMatchingPage({ client, report }: { client: QueryClient; report: Report }) {
+async function renderReportsPage({
+  client,
+  report,
+  component = MatchingReports,
+}: {
+  client: QueryClient;
+  report: Report;
+  component?: typeof MatchingReports;
+}) {
   const root = createRootRoute();
   const route = createRoute({
     getParentRoute: () => root,
     path: '/reports/stations',
-    component: () => createElement(MatchingReports, { report }),
+    component: () => createElement(component, { report }),
   });
   const router = createRouter({
     routeTree: root.addChildren([
@@ -139,113 +158,66 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it.each([
-  { hoursLater: 2, failedSlice: 'older' },
-  { hoursLater: 0, failedSlice: 'recent' },
-  { hoursLater: 5 / 6, failedSlice: 'older' },
-])(
-  'shows a retry state when the $failedSlice slice is missing after $hoursLater hours',
-  async ({ hoursLater, failedSlice }) => {
+const liveOptions = () => reportsQueryOptions({ mode: 'live' });
+
+async function warmMap(client: QueryClient) {
+  await Promise.all([
+    client.fetchQuery(liveOptions()),
+    client.fetchQuery(reportsQueryOptions({ mode: 'history', fromAgo: HOUR_MS, toAgo: 0 })),
+    client.fetchQuery(reportsQueryOptions({ mode: 'history', fromAgo: DAY_MS, toAgo: HOUR_MS })),
+    client.fetchQuery(linesQueryOptions()),
+    client.fetchQuery(segmentsQueryOptions()),
+    client.fetchQuery(stationsQueryOptions()),
+  ]);
+}
+
+function renderMatches(client: QueryClient, index: number) {
+  function MatchingView() {
+    const { matches, isPending, isError } = useMatchingReports(reports[index]);
+    return createElement(
+      'div',
+      null,
+      JSON.stringify({ stations: matches.map((m) => m.report.stationId), isPending, isError }),
+    );
+  }
+  return renderToString(
+    createElement(QueryClientProvider, { client }, createElement(MatchingView)),
+  );
+}
+
+it.each([0, 1])(
+  'reuses the existing map and history caches from either side (report %i)',
+  async (index) => {
     vi.useFakeTimers();
-    vi.setSystemTime(Date.parse(reports[0].timestamp) + hoursLater * HOUR_MS);
-    const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } });
-    const recent = reportsQueryOptions({ mode: 'history', fromAgo: HOUR_MS, toAgo: 0 });
-    const older = reportsQueryOptions({ mode: 'history', fromAgo: DAY_MS, toAgo: HOUR_MS });
+    vi.setSystemTime(new Date(reports[0].timestamp));
+    const client = new QueryClient();
     try {
-      await Promise.all([
-        client.fetchQuery(failedSlice === 'older' ? recent : older),
-        client.fetchQuery(linesQueryOptions()),
-        client.fetchQuery(segmentsQueryOptions()),
-      ]);
-      failures.enabled = true;
-      await expect(
-        client.fetchQuery({ ...(failedSlice === 'older' ? older : recent), retry: false }),
-      ).rejects.toThrow();
+      await warmMap(client);
       const before = requests.length;
-      const html = await renderMatchingPage({ client, report: reports[0] });
-      expect(html).toContain('role="alert"');
-      expect(html).toContain('Try again');
+      expect(renderMatches(client, index)).toContain(reports[1 - index].stationId);
+      expect(renderMatches(client, index)).toContain(reports[1 - index].stationId);
       expect(requests).toHaveLength(before);
+      expect(requests.filter((path) => path.startsWith('/v0/reports?'))).toHaveLength(3);
     } finally {
       client.clear();
     }
   },
 );
 
-it('keeps cached matches available after background history and transit refreshes fail', async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date(reports[0].timestamp));
-  const client = new QueryClient();
-  const queries = [
-    () =>
-      client.fetchQuery({
-        ...reportsQueryOptions({ mode: 'history', fromAgo: HOUR_MS, toAgo: 0 }),
-        staleTime: 0,
-        retry: false,
-      }),
-    () =>
-      client.fetchQuery({
-        ...reportsQueryOptions({ mode: 'history', fromAgo: DAY_MS, toAgo: HOUR_MS }),
-        staleTime: 0,
-        retry: false,
-      }),
-    () => client.fetchQuery({ ...linesQueryOptions(), staleTime: 0, retry: false }),
-    () => client.fetchQuery({ ...segmentsQueryOptions(), staleTime: 0, retry: false }),
-  ];
-  try {
-    await Promise.all(queries.map((query) => query()));
-    failures.enabled = true;
-    const refreshes = await Promise.allSettled(queries.map((query) => query()));
-    expect(refreshes.every((refresh) => refresh.status === 'rejected')).toBe(true);
-    const before = requests.length;
-    function MatchingView() {
-      const { matches, isPending, isError } = useMatchingReports(reports[0]);
-      return createElement(
-        'div',
-        null,
-        JSON.stringify({ stations: matches.map((m) => m.report.stationId), isPending, isError }),
-      );
-    }
-    const html = renderToString(
-      createElement(QueryClientProvider, { client }, createElement(MatchingView)),
-    );
-    expect(html).toContain('kotti');
-    expect(html).toContain('&quot;isError&quot;:false');
-    expect(html).toContain('&quot;isPending&quot;:false');
-    expect(requests).toHaveLength(before);
-  } finally {
-    client.clear();
-  }
-});
-
 it.each([
-  { hoursLater: 0, destination: '/reports/kotti' },
-  { hoursLater: 2, destination: '/station/kotti' },
+  { elapsed: 0, destination: '/reports/kotti' },
+  { elapsed: REPORT_RECOMPUTE_INTERVAL_MS, destination: '/station/kotti' },
 ])(
-  'uses normal report-row navigation after $hoursLater hours without another request',
-  async ({ hoursLater, destination }) => {
+  'opens a matching report at the correct destination after $elapsed milliseconds',
+  async ({ elapsed, destination }) => {
     vi.useFakeTimers();
-    vi.setSystemTime(Date.parse(reports[0].timestamp) + hoursLater * HOUR_MS);
+    vi.setSystemTime(new Date(reports[0].timestamp));
     const client = new QueryClient();
     try {
-      await Promise.all([
-        client.fetchQuery(reportsQueryOptions({ mode: 'history', fromAgo: HOUR_MS, toAgo: 0 })),
-        client.fetchQuery(
-          reportsQueryOptions({ mode: 'history', fromAgo: DAY_MS, toAgo: HOUR_MS }),
-        ),
-        client.fetchQuery(linesQueryOptions()),
-        client.fetchQuery(segmentsQueryOptions()),
-      ]);
-      client.setQueryData(stationsQueryOptions().queryKey, {
-        kotti: {
-          id: 'kotti',
-          name: 'Kottbusser Tor',
-          lines: ['U8'],
-          coordinates: { latitude: 0, longitude: 0 },
-        },
-      });
+      await warmMap(client);
+      vi.setSystemTime(Date.parse(reports[0].timestamp) + elapsed);
       const before = requests.length;
-      const html = await renderMatchingPage({ client, report: reports[0] });
+      const html = await renderReportsPage({ client, report: reports[0] });
       expect(html).toContain('Kottbusser Tor');
       expect(html).toContain(`href="${destination}"`);
       expect(requests).toHaveLength(before);
@@ -255,41 +227,196 @@ it.each([
   },
 );
 
-it.each([0, 1])(
-  'renders either side of a match from the shared history cache without another request (report %i)',
-  async (reportIndex) => {
+it.each([
+  { elapsed: 0, destination: '/reports/kotti' },
+  { elapsed: REPORT_RECOMPUTE_INTERVAL_MS, destination: '/station/kotti' },
+])(
+  'routes summary rows using expiry after $elapsed milliseconds',
+  async ({ elapsed, destination }) => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(reports[0].timestamp));
     const client = new QueryClient();
     try {
-      await Promise.all([
-        client.fetchQuery(reportsQueryOptions({ mode: 'history', fromAgo: HOUR_MS, toAgo: 0 })),
-        client.fetchQuery(
-          reportsQueryOptions({ mode: 'history', fromAgo: DAY_MS, toAgo: HOUR_MS }),
-        ),
-        client.fetchQuery(linesQueryOptions()),
-        client.fetchQuery(segmentsQueryOptions()),
-      ]);
+      await warmMap(client);
+      vi.setSystemTime(Date.parse(reports[0].timestamp) + elapsed);
       const before = requests.length;
-      function MatchingView() {
-        const { matches, isPending } = useMatchingReports(reports[reportIndex]);
-        return createElement(
-          'div',
-          null,
-          isPending ? 'loading' : matches.map((m) => m.report.stationId).join(','),
-        );
-      }
-      const render = () =>
-        renderToString(createElement(QueryClientProvider, { client }, createElement(MatchingView)));
-      expect(render()).toContain(reports[1 - reportIndex].stationId);
-      expect(render()).toContain(reports[1 - reportIndex].stationId);
+      const html = await renderReportsPage({
+        client,
+        report: reports[0],
+        component: ReportsSummary,
+      });
+      expect(html).toContain('Kottbusser Tor');
+      expect(html).toContain(`href="${destination}"`);
+      expect(html).not.toContain(`href="${elapsed === 0 ? '/station/kotti' : '/reports/kotti'}"`);
       expect(requests).toHaveLength(before);
-      expect(requests.filter((path) => path.startsWith('/v0/reports?'))).toHaveLength(2);
     } finally {
       client.clear();
     }
   },
 );
+
+it('keeps recent expired support until the selected report expires', async () => {
+  vi.useFakeTimers();
+  const now = Date.parse(reports[0].timestamp);
+  vi.setSystemTime(now);
+  const client = new QueryClient();
+  try {
+    await warmMap(client);
+    const before = requests.length;
+    expect(renderMatches(client, 0)).toContain('kotti');
+    vi.setSystemTime(now + REPORT_RECOMPUTE_INTERVAL_MS);
+    expect(renderMatches(client, 0)).toContain('kotti');
+    expect(renderMatches(client, 1)).toContain('&quot;stations&quot;:[]');
+    vi.setSystemTime(now + 120_000);
+    expect(renderMatches(client, 0)).toContain('&quot;stations&quot;:[]');
+    expect(requests).toHaveLength(before);
+  } finally {
+    client.clear();
+  }
+});
+
+it('shows an empty live list for an expired report reference', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.parse(reports[0].timestamp) + 120_000);
+  const client = new QueryClient();
+  try {
+    await warmMap(client);
+    const html = await renderReportsPage({ client, report: reports[0] });
+    expect(html).not.toContain('href="/reports/kotti"');
+    expect(html).not.toContain('role="alert"');
+    expect(requests.filter((path) => path.startsWith('/v0/reports?'))).toHaveLength(3);
+  } finally {
+    client.clear();
+  }
+});
+
+it('keeps cached live matches after a background refresh fails', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(reports[0].timestamp));
+  const client = new QueryClient();
+  try {
+    await warmMap(client);
+    failures.enabled = true;
+    await expect(
+      client.fetchQuery({ ...liveOptions(), staleTime: 0, retry: false }),
+    ).rejects.toThrow();
+    const before = requests.length;
+    const html = await renderReportsPage({ client, report: reports[0] });
+    expect(html).toContain('href="/reports/kotti"');
+    expect(html).not.toContain('role="alert"');
+    expect(requests).toHaveLength(before);
+  } finally {
+    client.clear();
+  }
+});
+
+it('uses recent expired history when the supporting report has left the live cache', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.parse(reports[0].timestamp) + 30_000);
+  const client = new QueryClient();
+  try {
+    await warmMap(client);
+    client.setQueryData(liveOptions().queryKey, [reports[0]]);
+    const before = requests.length;
+    const html = await renderReportsPage({ client, report: reports[0] });
+    expect(html).toContain('Kottbusser Tor');
+    expect(html).toContain('href="/station/kotti"');
+    expect(requests).toHaveLength(before);
+  } finally {
+    client.clear();
+  }
+});
+
+it.each([5, 40])('uses live expiry over stale history with a %i-minute gap', async (gap) => {
+  vi.useFakeTimers();
+  const now = Date.parse(reports[0].timestamp);
+  vi.setSystemTime(now);
+  const client = new QueryClient();
+  try {
+    await warmMap(client);
+    const older = { ...reports[1], timestamp: new Date(now - gap * 60_000).toISOString() };
+    client.setQueryData(
+      reportsQueryOptions({ mode: 'history', fromAgo: HOUR_MS, toAgo: 0 }).queryKey,
+      [reports[0], older],
+    );
+    client.setQueryData(liveOptions().queryKey, [
+      reports[0],
+      { ...older, expiresAt: new Date(now).toISOString() },
+    ]);
+    const html = await renderReportsPage({ client, report: reports[0] });
+    expect(html).not.toContain('href="/reports/kotti"');
+    if (gap <= 20) expect(html).toContain('href="/station/kotti"');
+    else expect(html).not.toContain('Kottbusser Tor');
+  } finally {
+    client.clear();
+  }
+});
+
+it.each([true, false])(
+  'handles missing history with an available live match: %s',
+  async (hasLiveMatch) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(reports[0].timestamp));
+    const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } });
+    try {
+      await Promise.all([
+        client.fetchQuery(liveOptions()),
+        client.fetchQuery(linesQueryOptions()),
+        client.fetchQuery(segmentsQueryOptions()),
+        client.fetchQuery(stationsQueryOptions()),
+      ]);
+      if (!hasLiveMatch) client.setQueryData(liveOptions().queryKey, [reports[0]]);
+      failures.enabled = true;
+      await Promise.all([
+        expect(
+          client.fetchQuery({
+            ...reportsQueryOptions({ mode: 'history', fromAgo: HOUR_MS, toAgo: 0 }),
+            retry: false,
+          }),
+        ).rejects.toThrow(),
+        expect(
+          client.fetchQuery({
+            ...reportsQueryOptions({ mode: 'history', fromAgo: DAY_MS, toAgo: HOUR_MS }),
+            retry: false,
+          }),
+        ).rejects.toThrow(),
+      ]);
+      const html = await renderReportsPage({ client, report: reports[0] });
+      if (hasLiveMatch) {
+        expect(html).toContain('href="/reports/kotti"');
+        expect(html).not.toContain('role="alert"');
+      } else {
+        expect(html).toContain('role="alert"');
+        expect(html).toContain('Try again');
+      }
+    } finally {
+      client.clear();
+    }
+  },
+);
+
+it('offers retry when live reports fail without cached data', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(reports[0].timestamp));
+  const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } });
+  try {
+    await Promise.all([
+      client.fetchQuery(linesQueryOptions()),
+      client.fetchQuery(segmentsQueryOptions()),
+    ]);
+    await Promise.all([
+      client.fetchQuery(reportsQueryOptions({ mode: 'history', fromAgo: HOUR_MS, toAgo: 0 })),
+      client.fetchQuery(reportsQueryOptions({ mode: 'history', fromAgo: DAY_MS, toAgo: HOUR_MS })),
+    ]);
+    failures.enabled = true;
+    await expect(client.fetchQuery({ ...liveOptions(), retry: false })).rejects.toThrow();
+    const html = await renderReportsPage({ client, report: reports[0] });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Try again');
+  } finally {
+    client.clear();
+  }
+});
 
 it.each([
   { name: 'predicted', overrides: { isPredicted: true }, loadingLocation: false },
@@ -314,7 +441,7 @@ it.each([
       coordinates: { latitude: 0, longitude: 0 },
     };
     try {
-      client.setQueryData(reportsQueryOptions({ mode: 'live' }).queryKey, [selected]);
+      client.setQueryData(liveOptions().queryKey, [selected]);
       client.setQueryData(stationReportCountQueryOptions(station.id).queryKey, [selected]);
       client.setQueryData(linesQueryOptions().queryKey, lines);
       client.setQueryData(stationsQueryOptions().queryKey, { [station.id]: station });
@@ -341,16 +468,7 @@ it.each([
       if (loadingLocation) expect(html).toContain('min-h-5');
       else expect(html).not.toContain('min-h-5');
       expect(requests).toEqual([]);
-      expect(
-        client.getQueryState(
-          reportsQueryOptions({ mode: 'history', fromAgo: HOUR_MS, toAgo: 0 }).queryKey,
-        ),
-      ).toBeUndefined();
-      expect(
-        client.getQueryState(
-          reportsQueryOptions({ mode: 'history', fromAgo: DAY_MS, toAgo: HOUR_MS }).queryKey,
-        ),
-      ).toBeUndefined();
+      expect(client.getQueryCache().findAll({ queryKey: ['reports'] })).toHaveLength(2);
       expect(client.getQueryState(segmentsQueryOptions().queryKey)).toBeUndefined();
     } finally {
       client.clear();

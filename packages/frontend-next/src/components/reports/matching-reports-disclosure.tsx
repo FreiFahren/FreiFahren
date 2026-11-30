@@ -103,7 +103,6 @@ export function MatchingReportsDisclosure({
           <ReportRow
             key={reportKey(matchingReport)}
             report={matchingReport}
-            recent={false}
             compact
             source="report"
             matchingReport={{ report: { stationId, timestamp, lineId, directionId }, viewId }}

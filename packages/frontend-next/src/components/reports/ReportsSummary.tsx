@@ -14,7 +14,7 @@ const RECENT_LIMIT = 6;
 
 export function ReportsSummary() {
   const { t } = useTranslation(NAMESPACE);
-  // Top lines summarise the full day; the recent list only shows the still-"live" last hour.
+  // Top lines summarise the full day; the recent list shows the last hour.
   const { data: dayReports } = useReports({ mode: 'history', timeframeMs: DAY_MS });
   const { data: recentReports } = useReports({ mode: 'history', timeframeMs: HOUR_MS });
   const { data: stations } = useStations();
@@ -45,11 +45,7 @@ export function ReportsSummary() {
         ) : (
           <ul>
             {recent.map((report, index) => (
-              <ReportRow
-                key={`${report.stationId}-${report.timestamp}-${index}`}
-                report={report}
-                recent
-              />
+              <ReportRow key={`${report.stationId}-${report.timestamp}-${index}`} report={report} />
             ))}
           </ul>
         )}

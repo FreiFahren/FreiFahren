@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { HOUR_MS, useReports } from '@/api/reports';
 import { useMatchingReports } from '@/hooks/use-matching-reports';
 import { reportKey, type ReportReference } from '@/lib/matching-reports';
 import { track } from '@/lib/analytics';
@@ -16,8 +15,6 @@ import { ReportRow } from './ReportRow';
 export function MatchingReports({ report, viewId }: { report: ReportReference; viewId?: string }) {
   const { t } = useTranslation(NAMESPACE);
   const { matches, isPending, isError, refetch } = useMatchingReports(report);
-  const { data: recentReports } = useReports({ mode: 'history', timeframeMs: HOUR_MS });
-  const recentKeys = new Set((recentReports ?? []).map((recentReport) => reportKey(recentReport)));
   const viewed = useRef(false);
   const loaded = useRef(false);
   const matchCount = matches.length;
@@ -69,7 +66,6 @@ export function MatchingReports({ report, viewId }: { report: ReportReference; v
           <ReportRow
             key={reportKey(matchingReport)}
             report={matchingReport}
-            recent={recentKeys.has(reportKey(matchingReport))}
             onSelect={() =>
               track('matching_reports_report_selected', {
                 view_id: viewId ?? null,

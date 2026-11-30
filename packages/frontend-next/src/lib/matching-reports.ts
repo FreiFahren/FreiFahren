@@ -1,5 +1,6 @@
 import type { Report } from '@/api/reports';
 import type { Line, SegmentProperties } from '@/api/transit';
+import { isReportLive } from '@/lib/report-decay';
 
 export type ReportReference = Pick<Report, 'stationId' | 'lineId' | 'directionId' | 'timestamp'>;
 
@@ -7,7 +8,6 @@ export type MatchingReport =
   | { kind: 'same_station'; report: Report }
   | { kind: 'direction'; agreement: 'unknown' | 'toward' | 'matching'; report: Report };
 
-export const MATCHING_HISTORY_MS = 20 * 60_000;
 type Paths = { distance: Map<string, number>; ways: Map<string, number> };
 
 export const reportKey = (report: ReportReference): string =>
@@ -109,14 +109,22 @@ function isEligibleReport(report: Report): boolean {
   return !report.isPredicted && !report.optimisticId;
 }
 
-function isWithinTimeWindow(earlier: Report, later: Report, windowMs: number): boolean {
-  const gap = Date.parse(later.timestamp) - Date.parse(earlier.timestamp);
-  return gap > 0 && gap <= windowMs;
+function isChronologicalPair(earlier: Report, later: Report): boolean {
+  return Date.parse(earlier.timestamp) < Date.parse(later.timestamp);
+}
+
+export function isRecentMatchingReport(target: ReportReference, report: ReportReference): boolean {
+  const gap = Math.abs(Date.parse(target.timestamp) - Date.parse(report.timestamp));
+  return gap > 0 && gap <= 20 * 60_000;
+}
+
+function isSupportCurrentEnough(target: Report, report: Report, nowMs: number): boolean {
+  return isReportLive(report, nowMs) || isRecentMatchingReport(target, report);
 }
 
 function isSameStationMatch(earlier: Report, later: Report): boolean {
   return (
-    isWithinTimeWindow(earlier, later, 10 * 60_000) &&
+    earlier.stationId === later.stationId &&
     (earlier.lineId === null || later.lineId === null || earlier.lineId === later.lineId)
   );
 }
@@ -161,16 +169,15 @@ function matchReportPair(
   target: Report,
   report: Report,
   topology: Topology,
+  nowMs: number,
 ): MatchingReport | undefined {
-  if (!isEligibleReport(report)) return undefined;
+  if (!isEligibleReport(report) || !isSupportCurrentEnough(target, report, nowMs)) return undefined;
   const [earlier, later] =
     Date.parse(target.timestamp) < Date.parse(report.timestamp)
       ? [target, report]
       : [report, target];
-  if (!isWithinTimeWindow(earlier, later, MATCHING_HISTORY_MS)) return undefined;
-  if (earlier.stationId === later.stationId) {
-    return isSameStationMatch(earlier, later) ? { kind: 'same_station', report } : undefined;
-  }
+  if (!isChronologicalPair(earlier, later)) return undefined;
+  if (isSameStationMatch(earlier, later)) return { kind: 'same_station', report };
   if (!isNearbyOnSameLine(earlier, later, topology)) return undefined;
   const agreement = matchDirections(earlier, later, topology);
   return agreement === undefined ? undefined : { kind: 'direction', agreement, report };
@@ -181,14 +188,15 @@ export function findMatchingReports(
   reports: readonly Report[],
   lines: readonly Pick<Line, 'id' | 'isCircular'>[],
   segments: readonly SegmentEdge[],
+  nowMs: number,
 ): MatchingReport[] {
-  if (!isEligibleReport(target)) return [];
+  if (!isEligibleReport(target) || !isReportLive(target, nowMs)) return [];
   const topology = createTopology(lines, segments);
   const matches = new Map<string, MatchingReport>();
   for (const report of reports) {
     const key = reportKey(report);
     if (matches.has(key)) continue;
-    const match = matchReportPair(target, report, topology);
+    const match = matchReportPair(target, report, topology, nowMs);
     if (match) matches.set(key, match);
   }
   return [...matches.values()].sort((a, b) => b.report.timestamp.localeCompare(a.report.timestamp));
