@@ -1,4 +1,5 @@
 .DS_Store
+node_modules/
 packages/tile-server/source/*
 !packages/tile-server/source/freifahren-style.json
 packages/tile-server/dist/

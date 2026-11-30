@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Line, Segments } from '../src/api/transit';
 import { buildLineLabels, contrastTextColor } from '../src/components/map/line-labels';
+import { filterVisibleSegments } from '../src/components/map/line-visibility';
 
 function line(id: string, color: string, stations: string[], type: Line['type'] = 'subway'): Line {
   return { id, name: id.replace(/-.*/, ''), type, isCircular: false, color, stations };
@@ -38,6 +39,21 @@ function labels(lines: Line[], secondaryTypes = new Set<string>()) {
 }
 
 describe('buildLineLabels', () => {
+  it('removes hidden modes from segment geometry and badges on shared tracks', () => {
+    const lines = [
+      line('U1', '#7DAD4C', ['a', 'b']),
+      line('100', '#FC0', ['a', 'b'], 'bus'),
+      line('S1', '#007734', ['a', 'b'], 'light_rail'),
+    ];
+    const segments = segmentsFor(lines);
+    expect(filterVisibleSegments(segments, lines, new Set())).toBe(segments);
+    const visible = filterVisibleSegments(segments, lines, new Set(['bus', 'light_rail']));
+    expect(visible.features.map((feature) => feature.properties.line)).toEqual(['U1']);
+    expect(
+      buildLineLabels(visible, lines, new Set()).features.map((f) => f.properties.label),
+    ).toEqual(['U1']);
+  });
+
   it('labels a line once along its whole length', () => {
     const result = labels([line('U1', '#7DAD4C', ['a', 'b', 'c', 'd'])]);
 

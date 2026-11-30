@@ -15,6 +15,7 @@ import {
 } from '@/api/transit';
 import { currentCity } from '@/lib/city';
 
+import { filterVisibleSegments, useHiddenLineTypes } from './line-visibility';
 import { stationLabel, type StationLabel } from './station-labels';
 
 // A dense multi-modal network is unreadable if every line draws at full width/opacity at every
@@ -83,7 +84,8 @@ function useReportedIds(): { lines: Set<string>; stations: Set<string> } {
 export function useTypedSegments(): TypedSegments | undefined {
   const { data: segments } = useSegments();
   const { data: lines } = useLines();
-  const secondaryTypes = useSecondaryTypes();
+  const secondaryTypes = secondaryTypesOf(lines);
+  const hiddenTypes = useHiddenLineTypes();
   const reported = useReportedIds();
 
   if (!segments) return undefined;
@@ -91,9 +93,10 @@ export function useTypedSegments(): TypedSegments | undefined {
   const typeById = new Map<string, string>();
   if (lines) for (const line of lines) typeById.set(line.id, line.type);
 
+  const visible = filterVisibleSegments(segments, lines, hiddenTypes);
   return {
-    ...segments,
-    features: segments.features.map((feature) => ({
+    ...visible,
+    features: visible.features.map((feature) => ({
       ...feature,
       properties: {
         ...feature.properties,

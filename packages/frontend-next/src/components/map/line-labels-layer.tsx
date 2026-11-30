@@ -9,6 +9,7 @@ import { REPORTS_CIRCLE_LAYER_ID } from '../../hooks/useReportsLayer';
 
 import { buildLineLabels } from './line-labels';
 import { SECONDARY_LABEL_MIN_ZOOM, secondaryTypesOf, TRUNK_LABEL_MIN_ZOOM } from './line-style';
+import { filterVisibleSegments, useHiddenLineTypes } from './line-visibility';
 import { LABEL_FONT_BOLD, useLocalGlyphs } from './use-local-glyphs';
 
 const BADGE_IMAGE_PREFIX = 'line-badge-';
@@ -113,13 +114,14 @@ export function LineLabelsLayer() {
   const { current: mapRef } = useMap();
   const { data: segments } = useSegments();
   const { data: lines } = useLines();
+  const hiddenTypes = useHiddenLineTypes();
   const glyphsReady = useLocalGlyphs();
   useBadgeImages();
 
   if (!mapRef || !segments || !lines || !glyphsReady) return null;
 
   const labels = buildLineLabels(
-    segments,
+    filterVisibleSegments(segments, lines, hiddenTypes),
     [...lines].sort(compareLineOrder),
     secondaryTypesOf(lines),
   );
