@@ -46,6 +46,7 @@ export default defineConfig([
     settings: { lintAllEsApis: true },
     rules: {
       'compat/compat': 'error',
+      '@tanstack/query/prefer-query-options': 'error',
       // The compatibility plugin misses these static methods; TypeScript's DOM types allow
       // them even though Safari 15/Chromium 99 do not. Keep the fetchFund controller fallback.
       'no-restricted-properties': [

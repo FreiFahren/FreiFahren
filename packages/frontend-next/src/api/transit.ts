@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import type { Feature, FeatureCollection, LineString } from 'geojson';
 
 import { distanceMeters } from '@/lib/geo';
@@ -137,14 +137,8 @@ function closestStationId(
   return bestId;
 }
 
-export const useStationDistance = (
-  toStationId: string,
-  position: { lat: number; lng: number } | null,
-) => {
-  const { data: stations } = useStations();
-  const fromStationId = position && stations ? closestStationId(stations, position) : null;
-
-  return useQuery({
+const stationDistanceQueryOptions = (fromStationId: string | null, toStationId: string) =>
+  queryOptions({
     queryKey: ['transit', 'distance', fromStationId, toStationId],
     queryFn: () => {
       const params = new URLSearchParams({ from: fromStationId!, to: toStationId });
@@ -154,4 +148,12 @@ export const useStationDistance = (
     },
     enabled: fromStationId !== null && toStationId.length > 0,
   });
+
+export const useStationDistance = (
+  toStationId: string,
+  position: { lat: number; lng: number } | null,
+) => {
+  const { data: stations } = useStations();
+  const fromStationId = position && stations ? closestStationId(stations, position) : null;
+  return useQuery(stationDistanceQueryOptions(fromStationId, toStationId));
 };

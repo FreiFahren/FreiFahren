@@ -1,8 +1,11 @@
 vi.mock('../src/lib/analytics', () => ({ track: vi.fn() }));
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server';
 
 const requests: URL[] = [];
+const failures = { enabled: false };
 const observation = {
   stationId: 'station',
   lineId: null,
@@ -18,6 +21,7 @@ vi.mock('../src/api/client', () => ({
   fetchJson: async (path: string) => {
     const url = new URL(path, 'https://api.test');
     requests.push(url);
+    if (failures.enabled) throw new Error('Offline');
     return url.searchParams.get('mode') === 'live' ? [observation, prediction] : [observation];
   },
 }));
@@ -32,9 +36,9 @@ vi.mock('../src/lib/error-monitoring', () => ({
 }));
 vi.mock('../src/api/transit', () => ({ useLines: () => ({ data: [] }) }));
 
-const { HOUR_MS, DAY_MS, reportsQueryOptions, stationReportCountQueryOptions } =
+const { HOUR_MS, DAY_MS, reportsQueryOptions, stationReportCountQueryOptions, useReports } =
   await import('../src/api/reports');
-const client = new QueryClient();
+const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } });
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -43,10 +47,57 @@ beforeEach(() => {
 afterEach(() => {
   client.clear();
   requests.length = 0;
+  failures.enabled = false;
   vi.useRealTimers();
 });
 
 describe('Live reports and history cache isolation', () => {
+  it.each([false, true])(
+    'distinguishes a partial history from a failed refresh of complete cached history (cached older slice: %s)',
+    async (cachedOlder) => {
+      const older = reportsQueryOptions({ mode: 'history', fromAgo: DAY_MS, toAgo: HOUR_MS });
+      await client.fetchQuery(reportsQueryOptions({ mode: 'history', fromAgo: HOUR_MS, toAgo: 0 }));
+      if (cachedOlder) await client.fetchQuery(older);
+      failures.enabled = true;
+      await expect(client.fetchQuery({ ...older, staleTime: 0, retry: false })).rejects.toThrow();
+      function HistoryConsumer() {
+        const { data, hasCompleteData, isError } = useReports({
+          mode: 'history',
+          timeframeMs: DAY_MS,
+        });
+        return createElement(
+          'div',
+          null,
+          JSON.stringify({ hasData: data !== undefined, hasCompleteData, isError }),
+        );
+      }
+      const html = renderToString(
+        createElement(QueryClientProvider, { client }, createElement(HistoryConsumer)),
+      );
+      expect(html).toContain('&quot;hasData&quot;:true');
+      expect(html).toContain(`&quot;hasCompleteData&quot;:${cachedOlder}`);
+      expect(html).toContain('&quot;isError&quot;:true');
+    },
+  );
+
+  it('shares cached day history across consumers without another report request', async () => {
+    await Promise.all([
+      client.fetchQuery(reportsQueryOptions({ mode: 'history', fromAgo: HOUR_MS, toAgo: 0 })),
+      client.fetchQuery(reportsQueryOptions({ mode: 'history', fromAgo: DAY_MS, toAgo: HOUR_MS })),
+    ]);
+    function HistoryConsumer() {
+      const { data, isLoading } = useReports({ mode: 'history', timeframeMs: DAY_MS });
+      return createElement('div', null, isLoading ? 'loading' : data?.[0]?.stationId);
+    }
+    const render = () =>
+      renderToString(
+        createElement(QueryClientProvider, { client }, createElement(HistoryConsumer)),
+      );
+    expect(render()).toContain(observation.stationId);
+    expect(render()).toContain(observation.stationId);
+    expect(requests).toHaveLength(2);
+  });
+
   it.each(['live first', 'history first'])(
     'keeps fallback predictions out of cached history (%s)',
     async (order) => {

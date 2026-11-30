@@ -1,15 +1,12 @@
 import type { Contribution, Contributions } from '@freifahren/contracts/fund';
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import { fetchFund } from '@/lib/fund-api';
 
 export type { Contribution };
 
-export function useContributions(
-  userId: string,
-  sessionId: string,
-): UseQueryResult<Contributions, Error> {
-  return useQuery<Contributions, Error>({
+export const contributionsQueryOptions = (userId: string, sessionId: string) =>
+  queryOptions({
     queryKey: ['fund', userId, sessionId, 'contributions'],
     queryFn: async ({ signal }): Promise<Contributions> =>
       (await fetchFund('/contributions', { signal })).json(),
@@ -24,4 +21,10 @@ export function useContributions(
         ? 30_000
         : false,
   });
+
+export function useContributions(
+  userId: string,
+  sessionId: string,
+): UseQueryResult<Contributions, Error> {
+  return useQuery(contributionsQueryOptions(userId, sessionId));
 }

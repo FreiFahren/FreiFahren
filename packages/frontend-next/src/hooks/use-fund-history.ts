@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 
 import { fetchFund, type Fine } from '@/lib/fund-api';
 
@@ -7,8 +7,8 @@ export type { Fine } from '@/lib/fund-api';
 export const fundHistoryKey = (userId: string, sessionId: string) =>
   ['fund', userId, sessionId, 'fines'] as const;
 
-export function useFundHistory(userId: string, sessionId: string) {
-  return useQuery({
+export const fundHistoryQueryOptions = (userId: string, sessionId: string) =>
+  queryOptions({
     queryKey: fundHistoryKey(userId, sessionId),
     queryFn: async ({ signal }): Promise<Fine[]> => (await fetchFund('/fines', { signal })).json(),
     // Upload dates and statuses are private member data. Keep them out of
@@ -19,4 +19,7 @@ export function useFundHistory(userId: string, sessionId: string) {
     refetchInterval: 30_000,
     retry: 1,
   });
+
+export function useFundHistory(userId: string, sessionId: string) {
+  return useQuery(fundHistoryQueryOptions(userId, sessionId));
 }

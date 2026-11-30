@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import {
   type QueryClient,
+  queryOptions,
   useMutation,
   useQueries,
   useQuery,
@@ -17,6 +18,7 @@ import { safeLocalStorage } from '@/lib/safe-storage';
 
 import { API_URL, fetchJson } from './client';
 import { type Line, useLines } from './transit';
+import { riskQueryOptions } from './risk';
 
 export type Report = {
   timestamp: string;
@@ -199,6 +201,7 @@ export function formatElapsed(timestamp: string, t: TFunction): string {
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 export const HOUR_MS = 60 * 60 * 1000;
 export const DAY_MS = 24 * 60 * 60 * 1000;
+export const reportsQueryKey = ['reports'] as const;
 
 /**
  * Split a window into one or more `[fromAgo, toAgo]` slices (millis-ago, where `0` is now).
@@ -271,8 +274,8 @@ export const reportsQueryOptions = (options: ReportsSliceQuery) => {
   const { mode } = options;
   const fromAgo = options.mode === 'live' ? HOUR_MS : options.fromAgo;
   const toAgo = options.mode === 'live' ? 0 : options.toAgo;
-  return {
-    queryKey: ['reports', fromAgo, toAgo, mode] as const,
+  return queryOptions({
+    queryKey: [...reportsQueryKey, fromAgo, toAgo, mode] as const,
     queryFn: async () => {
       const now = Date.now();
       const params = new URLSearchParams({ mode });
@@ -284,7 +287,7 @@ export const reportsQueryOptions = (options: ReportsSliceQuery) => {
       return withPendingOptimisticReports(reports, now - fromAgo, now - toAgo);
     },
     ...(toAgo === 0 ? LIVE_SLICE_POLLING : OLDER_SLICE_POLLING),
-  };
+  });
 };
 
 /**
@@ -301,6 +304,7 @@ export const useReports = (options: ReportsQuery) =>
           ),
     combine: (results) => ({
       data: options.mode === 'live' ? results[0]?.data : mergeReportSlices(results),
+      hasCompleteData: results.every((result) => result.data !== undefined),
       isLoading: results.some((result) => result.isLoading),
       isError: results.some((result) => result.isError),
       isSuccess: results.every((result) => result.isSuccess),
@@ -336,8 +340,8 @@ export const stationReportCountQueryOptions = (stationId: string) => {
   const toMs = Math.ceil(Date.now() / HOUR_MS) * HOUR_MS;
   const from = new Date(toMs - WEEK_MS).toISOString();
   const to = new Date(toMs).toISOString();
-  return {
-    queryKey: ['reports', stationId, from, to] as const,
+  return queryOptions({
+    queryKey: [...reportsQueryKey, stationId, from, to] as const,
     queryFn: async () => {
       const params = new URLSearchParams({ mode: 'history', from, to });
       const reports = await fetchJson<Report[]>(`/v0/reports/${stationId}?${params.toString()}`);
@@ -349,7 +353,7 @@ export const stationReportCountQueryOptions = (stationId: string) => {
       );
     },
     staleTime: HOUR_MS,
-  };
+  });
 };
 
 export const useStationReportCount = (stationId: string) => {
@@ -518,7 +522,7 @@ export function useSubmitReport() {
 
       pendingOptimisticReports.set(optimisticReport.optimisticId, optimisticReport);
       // An in-flight or interval refetch must not overwrite a report that is still pending.
-      await queryClient.cancelQueries({ queryKey: ['reports'] });
+      await queryClient.cancelQueries({ queryKey: reportsQueryKey });
       updateOptimisticReportsInCache(queryClient);
       return optimisticReport;
     },
@@ -534,8 +538,8 @@ export function useSubmitReport() {
       }
       pendingOptimisticReports.delete(optimisticReport.optimisticId);
       replaceOptimisticReportInCache(queryClient, optimisticReport.optimisticId, result);
-      void queryClient.invalidateQueries({ queryKey: ['reports'] });
-      void queryClient.invalidateQueries({ queryKey: ['risk'] });
+      void queryClient.invalidateQueries({ queryKey: reportsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: riskQueryOptions().queryKey });
     },
   });
 }
