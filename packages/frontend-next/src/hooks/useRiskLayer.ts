@@ -19,7 +19,7 @@ function readInitial(): Layer {
 }
 
 let layer = readInitial();
-// ponytail: visibility resets on reload; persist per city if it becomes a saved preference.
+// visibility resets on reload; persist per city if it becomes a saved preference.
 let hiddenTypes: ReadonlySet<LineType> = new Set();
 const listeners = new Set<() => void>();
 
