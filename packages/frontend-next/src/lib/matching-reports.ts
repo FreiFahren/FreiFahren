@@ -5,7 +5,7 @@ export type ReportReference = Pick<Report, 'stationId' | 'lineId' | 'directionId
 
 export type MatchingReport =
   | { kind: 'same_station'; report: Report }
-  | { kind: 'direction'; agreement: 'toward' | 'matching'; report: Report };
+  | { kind: 'direction'; agreement: 'unknown' | 'toward' | 'matching'; report: Report };
 
 export const MATCHING_HISTORY_MS = 20 * 60_000;
 type Paths = { distance: Map<string, number>; ways: Map<string, number> };
@@ -103,39 +103,77 @@ function createTopology(
 
 type Topology = ReturnType<typeof createTopology>;
 
-function directionalAgreement(
-  earlier: ReportReference,
-  later: ReportReference,
-  topology: Topology,
-): Extract<MatchingReport, { kind: 'direction' }>['agreement'] | undefined {
-  const line = earlier.lineId;
-  if (
-    line === null ||
-    line !== later.lineId ||
-    earlier.directionId === null ||
-    topology.isCircular(line)
-  )
-    return undefined;
-  const hops = topology.distance(line, earlier.stationId, later.stationId);
-  const toward =
-    hops >= 1 &&
-    hops <= 3 &&
-    topology.unique(line, earlier.stationId, earlier.directionId) &&
-    topology.unique(line, earlier.stationId, later.stationId) &&
-    topology.distance(line, earlier.stationId, earlier.directionId) ===
-      hops + topology.distance(line, later.stationId, earlier.directionId);
-  if (!toward) return undefined;
-  if (later.directionId === null) return 'toward';
-  const matching =
-    later.directionId !== later.stationId &&
-    topology.unique(line, earlier.stationId, later.directionId) &&
-    topology.distance(line, earlier.stationId, later.directionId) ===
-      hops + topology.distance(line, later.stationId, later.directionId);
-  return matching ? 'matching' : 'toward';
-}
+type DirectionAgreement = Extract<MatchingReport, { kind: 'direction' }>['agreement'];
 
 function isEligibleReport(report: Report): boolean {
   return !report.isPredicted && !report.optimisticId;
+}
+
+function isWithinTimeWindow(earlier: Report, later: Report, windowMs: number): boolean {
+  const gap = Date.parse(later.timestamp) - Date.parse(earlier.timestamp);
+  return gap > 0 && gap <= windowMs;
+}
+
+function isSameStationMatch(earlier: Report, later: Report): boolean {
+  return (
+    isWithinTimeWindow(earlier, later, 10 * 60_000) &&
+    (earlier.lineId === null || later.lineId === null || earlier.lineId === later.lineId)
+  );
+}
+
+function isNearbyOnSameLine(earlier: Report, later: Report, topology: Topology): boolean {
+  const line = earlier.lineId;
+  if (line === null || line !== later.lineId || topology.isCircular(line)) return false;
+  const hops = topology.distance(line, earlier.stationId, later.stationId);
+  return hops >= 1 && hops <= 3 && topology.unique(line, earlier.stationId, later.stationId);
+}
+
+function directionLeadsToStation(
+  earlier: Report,
+  later: Report,
+  direction: string,
+  topology: Topology,
+): boolean {
+  const line = earlier.lineId;
+  if (line === null) return false;
+  return (
+    topology.unique(line, earlier.stationId, direction) &&
+    topology.distance(line, earlier.stationId, direction) ===
+      topology.distance(line, earlier.stationId, later.stationId) +
+        topology.distance(line, later.stationId, direction)
+  );
+}
+
+function matchDirections(
+  earlier: Report,
+  later: Report,
+  topology: Topology,
+): DirectionAgreement | undefined {
+  if (earlier.directionId === null) return 'unknown';
+  if (!directionLeadsToStation(earlier, later, earlier.directionId, topology)) return undefined;
+  if (later.directionId === null || later.directionId === later.stationId) return 'toward';
+  return directionLeadsToStation(earlier, later, later.directionId, topology)
+    ? 'matching'
+    : 'toward';
+}
+
+function matchReportPair(
+  target: Report,
+  report: Report,
+  topology: Topology,
+): MatchingReport | undefined {
+  if (!isEligibleReport(report)) return undefined;
+  const [earlier, later] =
+    Date.parse(target.timestamp) < Date.parse(report.timestamp)
+      ? [target, report]
+      : [report, target];
+  if (!isWithinTimeWindow(earlier, later, MATCHING_HISTORY_MS)) return undefined;
+  if (earlier.stationId === later.stationId) {
+    return isSameStationMatch(earlier, later) ? { kind: 'same_station', report } : undefined;
+  }
+  if (!isNearbyOnSameLine(earlier, later, topology)) return undefined;
+  const agreement = matchDirections(earlier, later, topology);
+  return agreement === undefined ? undefined : { kind: 'direction', agreement, report };
 }
 
 export function findMatchingReports(
@@ -145,31 +183,13 @@ export function findMatchingReports(
   segments: readonly SegmentEdge[],
 ): MatchingReport[] {
   if (!isEligibleReport(target)) return [];
-  const timestamp = Date.parse(target.timestamp);
-  const candidates = reports.filter((report) => {
-    const gap = Math.abs(timestamp - Date.parse(report.timestamp));
-    return isEligibleReport(report) && gap > 0 && gap <= MATCHING_HISTORY_MS;
-  });
-  if (candidates.length === 0) return [];
   const topology = createTopology(lines, segments);
-  const matches: MatchingReport[] = [];
-  const seen = new Set<string>();
-  for (const report of candidates) {
+  const matches = new Map<string, MatchingReport>();
+  for (const report of reports) {
     const key = reportKey(report);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const difference = timestamp - Date.parse(report.timestamp);
-    const [earlier, later] = difference > 0 ? [report, target] : [target, report];
-    if (earlier.stationId === later.stationId) {
-      if (
-        Math.abs(difference) <= 10 * 60_000 &&
-        (earlier.lineId === null || later.lineId === null || earlier.lineId === later.lineId)
-      )
-        matches.push({ kind: 'same_station', report });
-    } else {
-      const agreement = directionalAgreement(earlier, later, topology);
-      if (agreement) matches.push({ kind: 'direction', agreement, report });
-    }
+    if (matches.has(key)) continue;
+    const match = matchReportPair(target, report, topology);
+    if (match) matches.set(key, match);
   }
-  return matches.sort((a, b) => b.report.timestamp.localeCompare(a.report.timestamp));
+  return [...matches.values()].sort((a, b) => b.report.timestamp.localeCompare(a.report.timestamp));
 }

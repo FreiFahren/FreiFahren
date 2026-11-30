@@ -29,6 +29,19 @@ const report = (stationId: string, at: number, overrides: Partial<Report> = {}):
 const target = report('moritzplatz', 20);
 
 describe('matching reports', () => {
+  it('matches Hansaplatz and Zoo seventeen minutes apart with both directions missing', () => {
+    const earlier = report('hansaplatz', 0, { lineId: 'U9', directionId: null });
+    const later = report('zoo', 17 + 37 / 60, { lineId: 'U9', directionId: null });
+    const u9 = [{ id: 'U9', isCircular: false }];
+    const stops = [{ line: 'U9', from: 'hansaplatz', to: 'zoo' }];
+    expect(findMatchingReports(earlier, [earlier, later], u9, stops)).toEqual([
+      { kind: 'direction', agreement: 'unknown', report: later },
+    ]);
+    expect(findMatchingReports(later, [earlier, later], u9, stops)).toEqual([
+      { kind: 'direction', agreement: 'unknown', report: earlier },
+    ]);
+  });
+
   it.each([{ isPredicted: true }, { optimisticId: 'pending' }])(
     'rejects an ineligible target in both directions (%j)',
     (overrides) => {
@@ -66,7 +79,7 @@ describe('matching reports', () => {
     ).toHaveLength(1);
   });
 
-  it('allows an unknown later direction but requires an earlier direction', () => {
+  it('allows missing directions without claiming direction agreement', () => {
     expect(
       findMatchingReports(
         { ...target, directionId: null },
@@ -77,7 +90,21 @@ describe('matching reports', () => {
     ).toMatchObject({ kind: 'direction', agreement: 'toward' });
     expect(
       findMatchingReports(target, [report('kotti', 15, { directionId: null })], lines, segments),
-    ).toEqual([]);
+    ).toEqual([
+      {
+        kind: 'direction',
+        agreement: 'unknown',
+        report: report('kotti', 15, { directionId: null }),
+      },
+    ]);
+    expect(
+      findMatchingReports(
+        { ...target, directionId: null },
+        [report('kotti', 15, { directionId: null })],
+        lines,
+        segments,
+      )[0],
+    ).toMatchObject({ kind: 'direction', agreement: 'unknown' });
   });
 
   it('rejects an earlier direction away from the target and reports on another line', () => {
@@ -150,7 +177,7 @@ describe('matching reports', () => {
       name: 'an unknown earlier direction',
       earlier: report('kotti', 15, { directionId: null }),
       later: target,
-      matches: false,
+      matches: true,
     },
     {
       name: 'an earlier direction away from the later station',
