@@ -1,21 +1,18 @@
 import { useTranslation } from 'react-i18next';
 
-import { type LineType, useLines } from '@/api/transit';
-import { LINE_FILTERS } from '@/components/report/line-picker-config';
-import { NAMESPACE as REPORT_FORM_NAMESPACE } from '@/components/report/ReportForm.i18n';
-import { setLineTypeVisible, useHiddenLineTypes } from '@/hooks/useRiskLayer';
+import { useLines } from '@/api/transit';
+import { setLineGroupVisible, useHiddenLineGroups } from '@/hooks/useRiskLayer';
+import { currentCity } from '@/lib/city';
 
 import { NAMESPACE } from './LayerToggleButton.i18n';
+import { availableLineGroups } from './line-visibility';
 
 export function LineFilterButton() {
   const { t } = useTranslation(NAMESPACE);
-  const { t: lineTypeLabel } = useTranslation(REPORT_FORM_NAMESPACE);
   const { data: lines } = useLines();
-  const hiddenTypes = useHiddenLineTypes();
-  const types = LINE_FILTERS.filter(
-    (type): type is LineType => type !== 'all' && !!lines?.some((line) => line.type === type),
-  );
-  if (!types.length) return null;
+  const hiddenGroups = useHiddenLineGroups();
+  const groups = availableLineGroups(lines ?? [], currentCity.map.lineFilterOverrides);
+  if (!groups.length) return null;
 
   return (
     <details className="pointer-events-auto relative">
@@ -23,14 +20,14 @@ export function LineFilterButton() {
         {t('filterLines')}
       </summary>
       <div className="bg-card text-card-foreground absolute right-0 mt-1.5 min-w-32 rounded-lg px-3 shadow-lg">
-        {types.map((type) => (
-          <label key={type} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+        {groups.map((group) => (
+          <label key={group} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
             <input
               type="checkbox"
-              checked={!hiddenTypes.has(type)}
-              onChange={(event) => setLineTypeVisible(type, event.currentTarget.checked)}
+              checked={!hiddenGroups.has(group)}
+              onChange={(event) => setLineGroupVisible(group, event.currentTarget.checked)}
             />
-            {lineTypeLabel(type)}
+            {t(group)}
           </label>
         ))}
       </div>

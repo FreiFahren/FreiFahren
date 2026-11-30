@@ -1,16 +1,54 @@
-import type { Line, LineType, Segments } from '@/api/transit';
+import type { CityConfig, MapLineFilterGroup, RouteType } from '@freifahren/cities';
 
-export function filterVisibleSegments(
+import type { Segments } from '@/api/transit';
+
+type FilterableLine = { id: string; name: string; type: RouteType };
+type Overrides = CityConfig['map']['lineFilterOverrides'];
+
+const GROUP_ORDER: readonly MapLineFilterGroup[] = [
+  'subway',
+  's_bahn',
+  'stadtbahn',
+  'tram',
+  'bus',
+  'train',
+];
+
+export function lineGroup(
+  { type, name }: Pick<FilterableLine, 'type' | 'name'>,
+  overrides?: Overrides,
+): MapLineFilterGroup {
+  const match = overrides?.find(
+    (rule) => rule.type === type && (!rule.refPattern || rule.refPattern.test(name)),
+  );
+  return match?.group ?? (type === 'light_rail' ? 's_bahn' : type);
+}
+
+export function availableLineGroups(lines: readonly FilterableLine[], overrides?: Overrides) {
+  const groups = new Set(lines.map((line) => lineGroup(line, overrides)));
+  return GROUP_ORDER.filter((group) => groups.has(group));
+}
+
+export function filterLineVisibility<T extends FilterableLine>(
   segments: Segments,
-  lines: Line[] | undefined,
-  hidden: ReadonlySet<LineType>,
-): Segments {
-  // Segments can load before line metadata; keep drawing them until we know their types.
-  if (!lines || !hidden.size) return segments;
+  lines: T[],
+  hiddenGroups: ReadonlySet<MapLineFilterGroup>,
+  overrides?: Overrides,
+): { segments: Segments; lines: T[] } {
+  if (!hiddenGroups.size || !lines.length) return { segments, lines };
 
-  const hiddenIds = new Set(lines.filter((line) => hidden.has(line.type)).map((line) => line.id));
+  const hiddenIds = new Set<string>();
+  for (const line of lines) {
+    if (hiddenGroups.has(lineGroup(line, overrides))) hiddenIds.add(line.id);
+  }
+  if (!hiddenIds.size) return { segments, lines };
+
+  // Segments can load before their line metadata; only hide known line IDs.
   return {
-    ...segments,
-    features: segments.features.filter(({ properties }) => !hiddenIds.has(properties.line)),
+    lines: lines.filter((line) => !hiddenIds.has(line.id)),
+    segments: {
+      ...segments,
+      features: segments.features.filter(({ properties }) => !hiddenIds.has(properties.line)),
+    },
   };
 }

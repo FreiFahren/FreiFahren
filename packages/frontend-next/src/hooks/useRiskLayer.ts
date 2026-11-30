@@ -1,6 +1,6 @@
+import type { MapLineFilterGroup } from '@freifahren/cities';
 import { useEffect, useSyncExternalStore } from 'react';
 
-import type { LineType } from '@/api/transit';
 import { setSuperProperties, track } from '@/lib/analytics';
 import { safeLocalStorage } from '@/lib/safe-storage';
 
@@ -20,7 +20,7 @@ function readInitial(): Layer {
 
 let layer = readInitial();
 // visibility resets on reload; persist per city if it becomes a saved preference.
-let hiddenTypes: ReadonlySet<LineType> = new Set();
+let hiddenGroups: ReadonlySet<MapLineFilterGroup> = new Set();
 const listeners = new Set<() => void>();
 
 function setLayer(next: Layer) {
@@ -37,15 +37,15 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function useHiddenLineTypes() {
-  return useSyncExternalStore(subscribe, () => hiddenTypes);
+export function useHiddenLineGroups() {
+  return useSyncExternalStore(subscribe, () => hiddenGroups);
 }
 
-export function setLineTypeVisible(type: LineType, visible: boolean) {
-  const next = new Set(hiddenTypes);
-  if (visible) next.delete(type);
-  else next.add(type);
-  hiddenTypes = next;
+export function setLineGroupVisible(group: MapLineFilterGroup, visible: boolean) {
+  const next = new Set(hiddenGroups);
+  if (visible) next.delete(group);
+  else next.add(group);
+  hiddenGroups = next;
   for (const listener of listeners) listener();
 }
 

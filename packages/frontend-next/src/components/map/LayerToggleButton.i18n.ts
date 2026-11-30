@@ -10,6 +10,12 @@ i18n.addResourceBundle('en', NAMESPACE, {
   riskLow: 'Low',
   riskHigh: 'High',
   filterLines: 'Filter lines',
+  subway: 'U-Bahn',
+  s_bahn: 'S-Bahn',
+  stadtbahn: 'Stadtbahn',
+  tram: 'Tram',
+  bus: 'Bus',
+  train: 'Train',
 });
 
 i18n.addResourceBundle('de', NAMESPACE, {
@@ -20,4 +26,10 @@ i18n.addResourceBundle('de', NAMESPACE, {
   riskLow: 'Gering',
   riskHigh: 'Hoch',
   filterLines: 'Linien filtern',
+  subway: 'U-Bahn',
+  s_bahn: 'S-Bahn',
+  stadtbahn: 'Stadtbahn',
+  tram: 'Tram',
+  bus: 'Bus',
+  train: 'Zug',
 });

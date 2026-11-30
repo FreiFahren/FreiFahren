@@ -1,8 +1,20 @@
+import {
+  CITIES,
+  type CitySlug,
+  HANNOVER,
+  type MapLineFilterGroup,
+  type RouteType,
+  STUTTGART,
+} from '@freifahren/cities';
 import { describe, expect, it } from 'vitest';
 
 import type { Line, Segments } from '../src/api/transit';
 import { buildLineLabels, contrastTextColor } from '../src/components/map/line-labels';
-import { filterVisibleSegments } from '../src/components/map/line-visibility';
+import {
+  availableLineGroups,
+  filterLineVisibility,
+  lineGroup,
+} from '../src/components/map/line-visibility';
 
 function line(id: string, color: string, stations: string[], type: Line['type'] = 'subway'): Line {
   return { id, name: id.replace(/-.*/, ''), type, isCircular: false, color, stations };
@@ -11,7 +23,7 @@ function line(id: string, color: string, stations: string[], type: Line['type'] 
 // Stations sit on a west-east row, one per letter, so a run's extent is readable from its ends.
 const x = (station: string) => station.charCodeAt(0) - 'a'.charCodeAt(0);
 
-function segmentsFor(lines: Line[]): Segments {
+function segmentsFor(lines: Pick<Line, 'id' | 'stations' | 'color'>[]): Segments {
   return {
     type: 'FeatureCollection',
     features: lines.flatMap((l) =>
@@ -38,20 +50,84 @@ function labels(lines: Line[], secondaryTypes = new Set<string>()) {
   }));
 }
 
-describe('buildLineLabels', () => {
-  it('removes hidden modes from segment geometry and badges on shared tracks', () => {
+describe('map line groups', () => {
+  it.each<[CitySlug, string, RouteType, MapLineFilterGroup]>([
+    ['stuttgart', 'U1', 'light_rail', 'stadtbahn'],
+    ['stuttgart', 'S1', 'light_rail', 's_bahn'],
+    ['hannover', '5', 'tram', 'stadtbahn'],
+    ['hannover', '5', 'light_rail', 'stadtbahn'],
+    ['hannover', 'S5', 'light_rail', 's_bahn'],
+    ['cologne', '18', 'tram', 'stadtbahn'],
+    ['duesseldorf', 'U79', 'subway', 'stadtbahn'],
+    ['duesseldorf', '701', 'tram', 'tram'],
+    ['karlsruhe', 'S1', 'light_rail', 'stadtbahn'],
+    ['karlsruhe', 'S2', 'light_rail', 'tram'],
+    ['karlsruhe', 'S3', 'light_rail', 's_bahn'],
+    ['berlin', 'U1', 'subway', 'subway'],
+    ['berlin', 'S1', 'light_rail', 's_bahn'],
+    ['berlin', 'M10', 'tram', 'tram'],
+    ['berlin', 'M29', 'bus', 'bus'],
+    ['berlin', 'RE1', 'train', 'train'],
+  ])('%s %s (%s) maps to %s', (city, name, type, group) => {
+    expect(lineGroup({ name, type }, CITIES[city].map.lineFilterOverrides)).toBe(group);
+  });
+
+  it('lists only distinct groups present in the line data', () => {
     const lines = [
-      line('U1', '#7DAD4C', ['a', 'b']),
-      line('100', '#FC0', ['a', 'b'], 'bus'),
-      line('S1', '#007734', ['a', 'b'], 'light_rail'),
+      line('5-a', '#7DAD4C', [], 'light_rail'),
+      line('5-b', '#7DAD4C', [], 'tram'),
+      line('S5', '#007734', [], 'light_rail'),
+    ];
+    expect(availableLineGroups(lines, HANNOVER.map.lineFilterOverrides)).toEqual([
+      's_bahn',
+      'stadtbahn',
+    ]);
+  });
+
+  it('can hide train geometry while retaining segments with missing line metadata', () => {
+    const train = { ...line('RE1', '#7DAD4C', ['a', 'b']), type: 'train' as const };
+    const unknown = line('U1', '#007734', ['a', 'b']);
+    const segments = segmentsFor([train, unknown]);
+    const hidden = new Set(['train'] as const);
+
+    expect(availableLineGroups([train])).toEqual(['train']);
+    expect(filterLineVisibility(segments, [], hidden).segments).toBe(segments);
+    const visible = filterLineVisibility(segments, [train], hidden);
+    expect(visible.lines).toEqual([]);
+    expect(visible.segments.features).toEqual(segments.features.slice(1));
+  });
+});
+
+describe('buildLineLabels', () => {
+  it('centers the remaining badge across the full track after filtering an overlapping group', () => {
+    const lines = [
+      line('U1', '#7DAD4C', ['b', 'c'], 'light_rail'),
+      line('S1', '#007734', ['a', 'b', 'c', 'd'], 'light_rail'),
     ];
     const segments = segmentsFor(lines);
-    expect(filterVisibleSegments(segments, lines, new Set())).toBe(segments);
-    const visible = filterVisibleSegments(segments, lines, new Set(['bus', 'light_rail']));
-    expect(visible.features.map((feature) => feature.properties.line)).toEqual(['U1']);
-    expect(
-      buildLineLabels(visible, lines, new Set()).features.map((f) => f.properties.label),
-    ).toEqual(['U1']);
+    expect(filterLineVisibility(segments, lines, new Set()).segments).toBe(segments);
+    const visible = filterLineVisibility(
+      segments,
+      lines,
+      new Set(['stadtbahn']),
+      STUTTGART.map.lineFilterOverrides,
+    );
+    expect(visible.lines).toEqual([lines[1]]);
+    expect(visible.segments.features).toEqual(segments.features.slice(1));
+
+    const badges = buildLineLabels(visible.segments, visible.lines, new Set()).features;
+    expect(badges).toHaveLength(1);
+    expect(badges[0]).toMatchObject({
+      properties: { label: 'S1', dx: 0 },
+      geometry: {
+        coordinates: [
+          [0, 0],
+          [1, 0],
+          [2, 0],
+          [3, 0],
+        ],
+      },
+    });
   });
 
   it('labels a line once along its whole length', () => {
