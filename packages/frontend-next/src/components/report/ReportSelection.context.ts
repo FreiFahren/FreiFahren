@@ -27,12 +27,10 @@ export type LineFilter = 'all' | LineType;
 
 export type ReportSelectionContextValue = {
   lineName: string | null;
-  /** The explicit line, or the single line of the auto-matched/selected station. */
+  /** The explicit line, or the only line serving the selected station. */
   activeLineName: string | null;
   lineFilter: LineFilter;
   stationId: string | null;
-  /** Set by a tap or deep link; null while `stationId` is only a live unique search match. */
-  tappedStationId: string | null;
   stationQuery: string;
   directionStationId: string | null;
 

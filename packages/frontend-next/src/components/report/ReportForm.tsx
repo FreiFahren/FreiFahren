@@ -84,14 +84,8 @@ function LinePicker() {
 
 function StationPicker() {
   const { t } = useTranslation(NAMESPACE);
-  const {
-    stationId,
-    tappedStationId,
-    stationQuery,
-    setStationQuery,
-    selectStation,
-    visibleStations,
-  } = useReportSelection();
+  const { stationId, stationQuery, setStationQuery, selectStation, visibleStations } =
+    useReportSelection();
   const { position } = useGeolocation();
 
   const matches = stationMatcher(stationQuery, normalizeStationQuery);
@@ -143,15 +137,8 @@ function StationPicker() {
       value={id}
       selectedValue={stationId}
       onSelect={(nextId) => {
-        // A tap on a freshly chosen row always confirms it. A tap on the row already shown as
-        // selected either confirms a live search match, or clears a tapped one.
-        if (nextId !== null) {
-          selectStation(nextId);
-        } else if (tappedStationId !== null) {
-          clear();
-        } else if (stationId) {
-          selectStation(stationId);
-        }
+        if (nextId === null) clear();
+        else selectStation(nextId);
       }}
       className="hover:bg-muted focus-visible:bg-muted flex w-full items-center rounded-md px-3 py-2.5 text-left text-sm"
       // Inset: this button can render inside the scrollable result list, whose overflow-y
@@ -169,9 +156,7 @@ function StationPicker() {
   );
 
   return (
-    <section
-      className={cn('mt-6 flex flex-col px-4', tappedStationId === null && 'min-h-56 flex-1')}
-    >
+    <section className={cn('mt-6 flex flex-col px-4', stationId === null && 'min-h-56 flex-1')}>
       <div className="mb-3 flex items-center justify-between">
         <SectionHeading
           hint={stationId !== null ? undefined : t('required')}
@@ -182,8 +167,8 @@ function StationPicker() {
         {stationId && <ClearSelectionButton onClick={clear} />}
       </div>
 
-      {tappedStationId !== null && renderStationButton(tappedStationId, visibleStations[0]?.name)}
-      {tappedStationId === null && (
+      {stationId !== null && renderStationButton(stationId, visibleStations[0]?.name)}
+      {stationId === null && (
         <>
           <div className="relative mb-2">
             <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />

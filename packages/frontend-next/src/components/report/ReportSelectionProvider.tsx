@@ -9,12 +9,8 @@ import {
   useLines,
   useStations,
 } from '@/api/transit';
-import { stationMatcher } from '@/lib/station-search';
-
 import {
   type LineFilter,
-  normalizedStationName,
-  normalizeStationQuery,
   ReportSelectionContext,
   type ReportSelectionContextValue,
 } from './ReportSelection.context';
@@ -64,7 +60,7 @@ export function ReportSelectionProvider({
 }) {
   const [lineName, setLineName] = useState<string | null>(null);
   const [lineFilter, setLineFilter] = useState<LineFilter>('all');
-  const [tappedStationId, setTappedStationId] = useState<string | null>(initialStationId);
+  const [stationId, setStationId] = useState<string | null>(initialStationId);
   const [stationQuery, setStationQuery] = useState('');
   const [directionStationIdState, setDirectionStationId] = useState<string | null>(null);
 
@@ -82,7 +78,7 @@ export function ReportSelectionProvider({
 
   // Clearing the station also clears the chosen line so the user starts fresh.
   const selectStation = (id: string | null) => {
-    setTappedStationId(id);
+    setStationId(id);
     setDirectionStationId(null);
     if (id === null) {
       setLineName(null);
@@ -97,9 +93,7 @@ export function ReportSelectionProvider({
     setDirectionStationId(id);
   };
 
-  // The prefilled station is seeded into tappedStationId above; once the transit data is available,
-  // mirror selectStation's single-line shortcut so a station served by exactly one line preselects
-  // that line (and its type filter), letting the user skip the line step.
+  // Apply the single-line shortcut to a prefilled station once transit data is available.
   const [appliedInitialStationId, setAppliedInitialStationId] = useState<string | null>(null);
   if (
     initialStationId &&
@@ -143,17 +137,8 @@ export function ReportSelectionProvider({
     [lines, stations, lineName, lineFilter],
   );
 
-  const uniqueMatch = (() => {
-    if (tappedStationId !== null) return undefined;
-    const matches = stationMatcher(stationQuery, normalizeStationQuery);
-    if (!matches) return undefined;
-    const matched = matchPool.filter((station) => matches(normalizedStationName(station)));
-    return matched.length === 1 ? matched[0] : undefined;
-  })();
-
-  const stationId = tappedStationId ?? uniqueMatch?.id ?? null;
   const derivedStation = stationId ? stations?.[stationId] : undefined;
-  const visibleStations = tappedStationId !== null && derivedStation ? [derivedStation] : matchPool;
+  const visibleStations = derivedStation ? [derivedStation] : matchPool;
 
   const derivedLineNames = derivedStation
     ? resolveStationLineNames(derivedStation.lines, lines)
@@ -205,7 +190,6 @@ export function ReportSelectionProvider({
     activeLineName,
     lineFilter,
     stationId,
-    tappedStationId,
     stationQuery,
     directionStationId,
     selectLine,
