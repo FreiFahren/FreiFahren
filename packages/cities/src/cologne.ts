@@ -60,6 +60,7 @@ export const COLOGNE: CityConfig = {
         // KVB and S-Bahn Köln core [west, south, east, north]: Düren to Au (Sieg), Bonn to Langenfeld.
         bounds: [6.45, 50.7, 7.7, 51.12],
         styleUrl: 'https://tiles.freifahren.org/styles/cologne.json',
+        lineFilterOverrides: [{ type: 'tram', group: 'stadtbahn' }],
     },
     tiles: {
         osmUrl: 'https://download.geofabrik.de/europe/germany/nordrhein-westfalen/koeln-regbez-latest.osm.pbf',

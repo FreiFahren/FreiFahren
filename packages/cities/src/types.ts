@@ -154,6 +154,8 @@ export interface CityTiles {
     clipToMapBounds?: boolean
 }
 
+export type MapLineFilterGroup = 'subway' | 's_bahn' | 'stadtbahn' | 'tram' | 'bus' | 'train'
+
 /** Map defaults for the city's basemap. */
 export interface CityMap {
     /** Initial map center. */
@@ -164,6 +166,8 @@ export interface CityMap {
     bounds: BBox
     /** URL of the MapLibre style JSON served by the tile-server. */
     styleUrl: string
+    /** Map filter groups that differ from the defaults for a route type and optional ref regex. */
+    lineFilterOverrides?: readonly { type: RouteType; refPattern?: RegExp; group: MapLineFilterGroup }[]
 }
 
 /**

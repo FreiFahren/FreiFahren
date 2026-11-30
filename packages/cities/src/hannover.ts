@@ -59,6 +59,10 @@ export const HANNOVER: CityConfig = {
         // Region Hannover and the S-Bahn as far as Hildesheim, Celle and Nienburg [west, south, east, north].
         bounds: [9.15, 52.1, 10.15, 52.68],
         styleUrl: 'https://tiles.freifahren.org/styles/hannover.json',
+        lineFilterOverrides: [
+            { type: 'light_rail', refPattern: /^\d+$/, group: 'stadtbahn' },
+            { type: 'tram', refPattern: /^\d+$/, group: 'stadtbahn' },
+        ],
     },
     tiles: {
         osmUrl: 'https://download.geofabrik.de/europe/germany/niedersachsen-latest.osm.pbf',

@@ -36,6 +36,7 @@ export const DUESSELDORF: CityConfig = {
         // Rheinbahn and S-Bahn core [west, south, east, north]: Krefeld, Duisburg, Ratingen, Benrath and Neuss.
         bounds: [6.55, 51.1, 7.0, 51.44],
         styleUrl: 'https://tiles.freifahren.org/styles/duesseldorf.json',
+        lineFilterOverrides: [{ type: 'subway', group: 'stadtbahn' }],
     },
     tiles: {
         osmUrl: 'https://download.geofabrik.de/europe/germany/nordrhein-westfalen/duesseldorf-regbez-latest.osm.pbf',
