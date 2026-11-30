@@ -19,6 +19,13 @@ type SuperProperties = {
   map_layer: 'RISK' | 'LINES';
 };
 
+export type MatchingReportsContext = {
+  view_id: string;
+  match_count: number;
+  match_kind: 'same_station' | 'direction' | 'mixed';
+  report_age_minutes: number;
+};
+
 /**
  * The events we send and their property shape. Add an entry here to introduce a new event — the
  * `track()` signature is derived from this map, so call sites get autocomplete and type-checking on
@@ -93,6 +100,21 @@ type AnalyticsEvents = {
   };
   reports_tab_selected: { tab: 'summary' | 'lines' | 'reports' };
   report_row_selected: { report_age_minutes: number; has_line: boolean; has_direction: boolean };
+  matching_reports_shown: MatchingReportsContext;
+  matching_reports_opened: MatchingReportsContext;
+  matching_reports_link_clicked: MatchingReportsContext;
+  matching_reports_list_viewed: { view_id: string | null; source: 'report' | 'direct' };
+  matching_reports_list_loaded: {
+    view_id: string | null;
+    outcome: 'matches' | 'empty' | 'error';
+    match_count: number;
+  };
+  matching_reports_report_selected: {
+    view_id: string | null;
+    match_count: number;
+    row_index: number;
+    report_age_minutes: number;
+  };
   detail_modal_closed: { modal: 'station' | 'line' | 'report'; duration_ms: number };
   line_detail_opened: { line_id: string; source: LineDetailSource };
   line_detail_cta_clicked: { line_id: string };

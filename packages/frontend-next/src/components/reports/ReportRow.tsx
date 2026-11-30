@@ -22,6 +22,7 @@ export function ReportRow({
   compact = false,
   source = 'reports_list',
   matchingReport,
+  onSelect,
   ref,
   style,
   dataIndex,
@@ -30,7 +31,8 @@ export function ReportRow({
   recent: boolean;
   compact?: boolean;
   source?: 'reports_list' | 'report';
-  matchingReport?: ReportReference;
+  matchingReport?: { report: ReportReference; viewId: string };
+  onSelect?: () => void;
   // Optional hooks so the row can be positioned by a virtualizer (absolute style + measure ref).
   ref?: Ref<HTMLLIElement>;
   style?: CSSProperties;
@@ -67,6 +69,7 @@ export function ReportRow({
   );
 
   const trackSelection = (opensStationDetail: boolean) => {
+    onSelect?.();
     selectionTap();
     track('report_row_selected', {
       report_age_minutes: Math.round((Date.now() - new Date(report.timestamp).getTime()) / 60000),
@@ -85,7 +88,7 @@ export function ReportRow({
     link = (
       <Link
         to={ReportsRoute.to}
-        search={{ matchingReport }}
+        search={{ matchingReport: matchingReport.report, matchingViewId: matchingReport.viewId }}
         className={rowClassName}
         onClick={() => trackSelection(false)}
       >
