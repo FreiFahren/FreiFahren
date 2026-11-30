@@ -2,15 +2,14 @@ import { Layers } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { RISK_COLORS } from '@/api/risk';
-import { useLines } from '@/api/transit';
+import { type LineType, useLines } from '@/api/transit';
 import { LINE_FILTERS } from '@/components/report/line-picker-config';
 import { NAMESPACE as REPORT_FORM_NAMESPACE } from '@/components/report/ReportForm.i18n';
 import { Button } from '@freifahren/ui/button';
-import { useRiskLayer } from '@/hooks/useRiskLayer';
+import { setLineTypeVisible, useHiddenLineTypes, useRiskLayer } from '@/hooks/useRiskLayer';
 import { selectionTap } from '@/lib/haptics';
 
 import { NAMESPACE } from './LayerToggleButton.i18n';
-import { setLineTypeVisible, useHiddenLineTypes } from './line-visibility';
 
 const RISK_SCALE = [RISK_COLORS.clear, RISK_COLORS.moderate, RISK_COLORS.high, RISK_COLORS.severe];
 
@@ -20,8 +19,8 @@ export function LayerToggleButton() {
   const { visible, toggle } = useRiskLayer();
   const { data: lines } = useLines();
   const hiddenTypes = useHiddenLineTypes();
-  const types = LINE_FILTERS.filter((type) => type !== 'all').filter((type) =>
-    lines?.some((line) => line.type === type),
+  const types = LINE_FILTERS.filter(
+    (type): type is LineType => type !== 'all' && !!lines?.some((line) => line.type === type),
   );
 
   return (
@@ -67,11 +66,8 @@ export function LayerToggleButton() {
       )}
       {types.length > 0 && (
         <details className="pointer-events-auto relative">
-          <summary
-            aria-label={t('filterLines')}
-            className="bg-card text-foreground hover:bg-card/80 grid h-11 w-[4.5rem] cursor-pointer list-none place-items-center rounded-lg text-xs font-semibold shadow-[0_6px_16px_rgba(0,0,0,0.28)] [&::-webkit-details-marker]:hidden"
-          >
-            {t('filter')}
+          <summary className="bg-card text-foreground hover:bg-card/80 grid h-11 w-[4.5rem] cursor-pointer list-none place-items-center rounded-lg text-center text-xs font-semibold shadow-[0_6px_16px_rgba(0,0,0,0.28)] [&::-webkit-details-marker]:hidden">
+            {t('filterLines')}
           </summary>
           <div className="bg-card text-card-foreground absolute right-0 mt-1.5 min-w-32 rounded-lg px-3 shadow-lg">
             {types.map((type) => (

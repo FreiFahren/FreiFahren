@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
+import type { LineType } from '@/api/transit';
 import { setSuperProperties, track } from '@/lib/analytics';
 import { safeLocalStorage } from '@/lib/safe-storage';
 
@@ -18,6 +19,8 @@ function readInitial(): Layer {
 }
 
 let layer = readInitial();
+// ponytail: visibility resets on reload; persist per city if it becomes a saved preference.
+let hiddenTypes: ReadonlySet<LineType> = new Set();
 const listeners = new Set<() => void>();
 
 function setLayer(next: Layer) {
@@ -32,6 +35,18 @@ function setLayer(next: Layer) {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+export function useHiddenLineTypes() {
+  return useSyncExternalStore(subscribe, () => hiddenTypes);
+}
+
+export function setLineTypeVisible(type: LineType, visible: boolean) {
+  const next = new Set(hiddenTypes);
+  if (visible) next.delete(type);
+  else next.add(type);
+  hiddenTypes = next;
+  for (const listener of listeners) listener();
 }
 
 export function useRiskLayer(): { visible: boolean; toggle: () => void } {

@@ -13,9 +13,10 @@ import {
   useSegments,
   useStations,
 } from '@/api/transit';
+import { useHiddenLineTypes } from '@/hooks/useRiskLayer';
 import { currentCity } from '@/lib/city';
 
-import { filterVisibleSegments, useHiddenLineTypes } from './line-visibility';
+import { filterVisibleSegments } from './line-visibility';
 import { stationLabel, type StationLabel } from './station-labels';
 
 // A dense multi-modal network is unreadable if every line draws at full width/opacity at every

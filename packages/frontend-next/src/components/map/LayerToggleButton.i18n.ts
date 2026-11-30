@@ -9,8 +9,7 @@ i18n.addResourceBundle('en', NAMESPACE, {
   hideRiskLayer: 'Show line colours instead of risk',
   riskLow: 'Low',
   riskHigh: 'High',
-  filter: 'Filter',
-  filterLines: 'Filter map lines',
+  filterLines: 'Filter lines',
 });
 
 i18n.addResourceBundle('de', NAMESPACE, {
@@ -20,6 +19,5 @@ i18n.addResourceBundle('de', NAMESPACE, {
   hideRiskLayer: 'Linienfarben statt Risiko anzeigen',
   riskLow: 'Gering',
   riskHigh: 'Hoch',
-  filter: 'Filter',
-  filterLines: 'Linien auf der Karte filtern',
+  filterLines: 'Linien filtern',
 });

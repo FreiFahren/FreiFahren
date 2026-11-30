@@ -4,12 +4,13 @@ import { useEffect } from 'react';
 import { Layer, Source, useMap } from 'react-map-gl/maplibre';
 
 import { compareLineOrder, useLines, useSegments } from '@/api/transit';
+import { useHiddenLineTypes } from '@/hooks/useRiskLayer';
 
 import { REPORTS_CIRCLE_LAYER_ID } from '../../hooks/useReportsLayer';
 
 import { buildLineLabels } from './line-labels';
 import { SECONDARY_LABEL_MIN_ZOOM, secondaryTypesOf, TRUNK_LABEL_MIN_ZOOM } from './line-style';
-import { filterVisibleSegments, useHiddenLineTypes } from './line-visibility';
+import { filterVisibleSegments } from './line-visibility';
 import { LABEL_FONT_BOLD, useLocalGlyphs } from './use-local-glyphs';
 
 const BADGE_IMAGE_PREFIX = 'line-badge-';
