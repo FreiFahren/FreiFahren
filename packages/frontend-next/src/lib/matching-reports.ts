@@ -1,0 +1,175 @@
+import type { Report } from '@/api/reports';
+import type { Line, SegmentProperties } from '@/api/transit';
+
+export type ReportReference = Pick<Report, 'stationId' | 'lineId' | 'directionId' | 'timestamp'>;
+
+export type MatchingReport =
+  | { kind: 'same_station'; report: Report }
+  | { kind: 'direction'; agreement: 'toward' | 'matching'; report: Report };
+
+export const MATCHING_HISTORY_MS = 20 * 60_000;
+type Paths = { distance: Map<string, number>; ways: Map<string, number> };
+
+export const reportKey = (report: ReportReference): string =>
+  JSON.stringify([report.stationId, report.lineId, report.directionId, report.timestamp]);
+
+export function parseReportReference(value: unknown): ReportReference | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  if (
+    !('stationId' in value) ||
+    typeof value.stationId !== 'string' ||
+    !value.stationId ||
+    !('timestamp' in value) ||
+    typeof value.timestamp !== 'string' ||
+    !Number.isFinite(Date.parse(value.timestamp)) ||
+    !('lineId' in value) ||
+    (value.lineId !== null && typeof value.lineId !== 'string') ||
+    !('directionId' in value) ||
+    (value.directionId !== null && typeof value.directionId !== 'string')
+  )
+    return undefined;
+  return {
+    stationId: value.stationId,
+    lineId: value.lineId,
+    directionId: value.directionId,
+    timestamp: value.timestamp,
+  };
+}
+
+type SegmentEdge = Pick<SegmentProperties, 'line' | 'from' | 'to'>;
+type Graph = Map<string, Map<string, Set<string>>>;
+
+function buildGraph(segments: readonly SegmentEdge[]): Graph {
+  const graph: Graph = new Map();
+  for (const { line, from, to } of segments) {
+    if (from === to) continue;
+    const stations = graph.get(line) ?? new Map<string, Set<string>>();
+    graph.set(line, stations);
+    for (const [a, b] of [
+      [from, to],
+      [to, from],
+    ] satisfies [string, string][]) {
+      const neighbors = stations.get(a) ?? new Set<string>();
+      neighbors.add(b);
+      stations.set(a, neighbors);
+    }
+  }
+  return graph;
+}
+
+function shortestPaths(stations: Map<string, Set<string>> | undefined, from: string): Paths {
+  const distance = new Map<string, number>();
+  const ways = new Map<string, number>();
+  if (!stations?.has(from)) return { distance, ways };
+  distance.set(from, 0);
+  ways.set(from, 1);
+  const queue = [from];
+  for (const station of queue) {
+    const nextDistance = (distance.get(station) ?? 0) + 1;
+    for (const next of stations.get(station) ?? []) {
+      if (!distance.has(next)) {
+        distance.set(next, nextDistance);
+        ways.set(next, ways.get(station) ?? 1);
+        queue.push(next);
+      } else if (distance.get(next) === nextDistance) {
+        ways.set(next, Math.min(2, (ways.get(next) ?? 0) + (ways.get(station) ?? 1)));
+      }
+    }
+  }
+  return { distance, ways };
+}
+
+function createTopology(
+  lines: readonly Pick<Line, 'id' | 'isCircular'>[],
+  segments: readonly SegmentEdge[],
+) {
+  const graph = buildGraph(segments);
+  const circular = new Set(lines.filter((line) => line.isCircular).map((line) => line.id));
+  const cache = new Map<string, Map<string, Paths>>();
+  const paths = (line: string, from: string): Paths => {
+    const origins = cache.get(line) ?? new Map<string, Paths>();
+    cache.set(line, origins);
+    const result = origins.get(from) ?? shortestPaths(graph.get(line), from);
+    origins.set(from, result);
+    return result;
+  };
+  return {
+    isCircular: (line: string) => circular.has(line),
+    distance: (line: string, from: string, to: string) =>
+      paths(line, from).distance.get(to) ?? Infinity,
+    unique: (line: string, from: string, to: string) => paths(line, from).ways.get(to) === 1,
+  };
+}
+
+type Topology = ReturnType<typeof createTopology>;
+
+function directionalAgreement(
+  earlier: ReportReference,
+  later: ReportReference,
+  topology: Topology,
+): Extract<MatchingReport, { kind: 'direction' }>['agreement'] | undefined {
+  const line = earlier.lineId;
+  if (
+    line === null ||
+    line !== later.lineId ||
+    earlier.directionId === null ||
+    topology.isCircular(line)
+  )
+    return undefined;
+  const hops = topology.distance(line, earlier.stationId, later.stationId);
+  const toward =
+    hops >= 1 &&
+    hops <= 3 &&
+    topology.unique(line, earlier.stationId, earlier.directionId) &&
+    topology.unique(line, earlier.stationId, later.stationId) &&
+    topology.distance(line, earlier.stationId, earlier.directionId) ===
+      hops + topology.distance(line, later.stationId, earlier.directionId);
+  if (!toward) return undefined;
+  if (later.directionId === null) return 'toward';
+  const matching =
+    later.directionId !== later.stationId &&
+    topology.unique(line, earlier.stationId, later.directionId) &&
+    topology.distance(line, earlier.stationId, later.directionId) ===
+      hops + topology.distance(line, later.stationId, later.directionId);
+  return matching ? 'matching' : 'toward';
+}
+
+function isEligibleReport(report: Report): boolean {
+  return !report.isPredicted && !report.optimisticId;
+}
+
+export function findMatchingReports(
+  target: Report,
+  reports: readonly Report[],
+  lines: readonly Pick<Line, 'id' | 'isCircular'>[],
+  segments: readonly SegmentEdge[],
+): MatchingReport[] {
+  if (!isEligibleReport(target)) return [];
+  const timestamp = Date.parse(target.timestamp);
+  const candidates = reports.filter((report) => {
+    const gap = Math.abs(timestamp - Date.parse(report.timestamp));
+    return isEligibleReport(report) && gap > 0 && gap <= MATCHING_HISTORY_MS;
+  });
+  if (candidates.length === 0) return [];
+  const topology = createTopology(lines, segments);
+  const matches: MatchingReport[] = [];
+  const seen = new Set<string>();
+  for (const report of candidates) {
+    const key = reportKey(report);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const difference = timestamp - Date.parse(report.timestamp);
+    const [earlier, later] = difference > 0 ? [report, target] : [target, report];
+    if (earlier.stationId === later.stationId) {
+      if (
+        Math.abs(difference) <= 10 * 60_000 &&
+        (earlier.lineId === null || later.lineId === null || earlier.lineId === later.lineId)
+      )
+        matches.push({ kind: 'same_station', report });
+    } else {
+      const agreement = directionalAgreement(earlier, later, topology);
+      if (agreement) matches.push({ kind: 'direction', agreement, report });
+    }
+  }
+  return matches.sort((a, b) => b.report.timestamp.localeCompare(a.report.timestamp));
+}
