@@ -28,7 +28,10 @@ export function ReportRow({
   style,
   dataIndex,
 }: {
-  report: Pick<Report, 'stationId' | 'lineId' | 'directionId' | 'timestamp' | 'expiresAt'>;
+  report: Pick<
+    Report,
+    'stationId' | 'lineId' | 'directionId' | 'timestamp' | 'expiresAt' | 'isPredicted'
+  >;
   compact?: boolean;
   source?: 'reports_list' | 'report';
   matchingReport?: { report: ReportReference; viewId: string };
