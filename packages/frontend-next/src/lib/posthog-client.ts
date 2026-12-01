@@ -33,10 +33,10 @@ export function setPostHogFlagAccount(next: string | null): void {
   if (flagTarget) syncPostHogFlagAccount(flagTarget);
 }
 
-// An evaluation-only property: it reloads flags but neither identifies the account in analytics
-// nor writes to its person profile.
+// Evaluation-only properties: they reload flags but neither identify the account in analytics
+// nor write to its person profile. The city is fixed at boot, since switching city reloads the app.
 export function syncPostHogFlagAccount(posthog: PostHog): void {
-  posthog.setPersonPropertiesForFlags({ account_id: flagAccountId });
+  posthog.setPersonPropertiesForFlags({ account_id: flagAccountId, city: currentCitySlug });
 }
 
 export function getDistinctId(): string | undefined {

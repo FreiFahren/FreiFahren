@@ -1,9 +1,18 @@
 import { asc, eq } from 'drizzle-orm'
+import { DateTime, Settings } from 'luxon'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createApp } from '../src'
 import { db, lineStations, lines, reports, segments } from './test-db'
-import { appRequestWithRedirect, fakeReportGate, resetTestEnv, sendReportRequest } from './test-utils'
+import {
+    appRequestWithRedirect,
+    fakeReportGate,
+    findLongestLine,
+    resetTestEnv,
+    sendReportAt as sendReportAtFor,
+    sendReportRequest,
+    setSystemTime,
+} from './test-utils'
 
 type SegmentRisk = { color: string; risk: number }
 type RiskResponse = { segments_risk: Record<string, SegmentRisk> }
@@ -15,7 +24,7 @@ let testStationId: string
 let testLineId: string
 let routeApp = createApp()
 
-const getRisk = () => appRequestWithRedirect('/risk', undefined, routeApp)
+const getRisk = (search = '') => appRequestWithRedirect(`/risk${search}`, undefined, routeApp)
 const postRiskReport = (payload: object) => sendReportRequest(payload, routeApp)
 
 beforeEach(() => {
@@ -688,6 +697,197 @@ describe('GET /v0/risk overlapping segments', () => {
         const firstColor = colors[0]
         for (const color of colors) {
             expect(color).toBe(firstColor)
+        }
+    })
+})
+
+const YELLOW = VALID_COLORS[1]
+
+type HistoricalRiskResponse = {
+    segments_risk: Record<string, { color: string; risk: number; historical?: boolean }>
+}
+
+const pairKey = (from: string, to: string) => (from < to ? `${from}\0${to}` : `${to}\0${from}`)
+
+const sendReportAt = (timestamp: Date, stationId: string, lineId: string) =>
+    sendReportAtFor(timestamp, stationId, lineId, routeApp)
+
+const readRisk = async (search = ''): Promise<HistoricalRiskResponse> => {
+    const response = await getRisk(search)
+    expect(response.status).toBe(200)
+    return (await response.json()) as HistoricalRiskResponse
+}
+
+describe('GET /v0/risk historical', () => {
+    let longestLineId: string
+    let longestStationIds: string[]
+    let interchange: { stationId: string; lineA: string; lineB: string; segmentA: string; segmentB: string }
+
+    beforeAll(async () => {
+        const memberships = await db
+            .select({
+                lineId: lineStations.lineId,
+                stationId: lineStations.stationId,
+                order: lineStations.order,
+            })
+            .from(lineStations)
+
+        const linesByStation = new Map<string, string[]>()
+        for (const row of memberships) {
+            linesByStation.set(row.stationId, [...(linesByStation.get(row.stationId) ?? []), row.lineId])
+        }
+
+        const longest = await findLongestLine()
+        longestLineId = longest.lineId
+        longestStationIds = longest.stationIds
+
+        const segmentRows = await db
+            .select({
+                id: segments.id,
+                lineId: segments.lineId,
+                fromStationId: segments.fromStationId,
+                toStationId: segments.toStationId,
+                position: segments.position,
+            })
+            .from(segments)
+        const segmentsByLine = new Map<string, typeof segmentRows>()
+        for (const row of segmentRows) {
+            const list = segmentsByLine.get(row.lineId) ?? []
+            list.push(row)
+            segmentsByLine.set(row.lineId, list)
+        }
+        for (const list of segmentsByLine.values()) list.sort((left, right) => left.position - right.position)
+
+        const firstTouch = (lineId: string, stationId: string) =>
+            segmentsByLine.get(lineId)?.find((row) => row.fromStationId === stationId || row.toStationId === stationId)
+
+        let found: typeof interchange | undefined
+        for (const [stationId, lineIds] of linesByStation) {
+            if (found !== undefined) break
+            for (let left = 0; left < lineIds.length && found === undefined; left++) {
+                for (let right = left + 1; right < lineIds.length; right++) {
+                    const segmentA = firstTouch(lineIds[left]!, stationId)
+                    const segmentB = firstTouch(lineIds[right]!, stationId)
+                    if (segmentA === undefined || segmentB === undefined) continue
+                    if (
+                        pairKey(segmentA.fromStationId, segmentA.toStationId) ===
+                        pairKey(segmentB.fromStationId, segmentB.toStationId)
+                    ) {
+                        continue
+                    }
+                    found = {
+                        stationId,
+                        lineA: lineIds[left]!,
+                        lineB: lineIds[right]!,
+                        segmentA: String(segmentA.id),
+                        segmentB: String(segmentB.id),
+                    }
+                    break
+                }
+            }
+        }
+        if (found === undefined) throw new Error('expected a station where two lines diverge')
+        interchange = found
+    })
+
+    beforeEach(async () => {
+        await db.delete(reports)
+    })
+
+    afterEach(async () => {
+        Settings.now = () => Date.now()
+        setSystemTime()
+        await db.delete(reports)
+    })
+
+    it('keeps the response unchanged when historical is omitted', async () => {
+        await sendReportRequest({ stationId: longestStationIds[0], lineId: longestLineId, source: 'web_app' }, routeApp)
+
+        const plain = await readRisk()
+        const withHistorical = await readRisk('?historical=1')
+
+        expect(Object.keys(plain.segments_risk).length).toBeGreaterThan(0)
+        expect(withHistorical.segments_risk).toEqual(plain.segments_risk)
+        for (const data of Object.values(plain.segments_risk)) {
+            expect(data).not.toHaveProperty('historical')
+        }
+    })
+
+    it('flags historical segments on the most reported line in yellow', async () => {
+        const now = DateTime.fromISO('2024-01-15T12:00:00.000Z', { zone: 'utc' })
+        const old = now.minus({ days: 3 })
+        const { stationId, lineA, lineB } = interchange
+
+        for (let offset = 0; offset < 3; offset++) {
+            await sendReportAt(old.minus({ minutes: offset }).toJSDate(), stationId, lineA)
+        }
+        await sendReportAt(old.minus({ minutes: 30 }).toJSDate(), stationId, lineB)
+        setSystemTime(now.toJSDate())
+        Settings.now = () => now.toMillis()
+
+        const plain = await readRisk()
+        const body = await readRisk('?historical=1')
+        const { segmentA, segmentB } = interchange
+
+        expect(plain.segments_risk).toEqual({})
+        expect(body.segments_risk[segmentA]).toMatchObject({ historical: true, color: YELLOW })
+        expect(body.segments_risk[segmentB]).toBeUndefined()
+        for (const data of Object.values(body.segments_risk)) {
+            expect(data.historical).toBe(true)
+            expect(data.risk).toBeGreaterThan(0.2)
+            expect(data.color).toBe(YELLOW)
+        }
+    })
+
+    it('paints every line of a station whose reports name no line', async () => {
+        const now = DateTime.fromISO('2024-01-15T12:00:00.000Z', { zone: 'utc' })
+        const old = now.minus({ days: 3 })
+        const { stationId, segmentA, segmentB } = interchange
+
+        for (let offset = 0; offset < 3; offset++) {
+            setSystemTime(old.minus({ minutes: offset }).toJSDate())
+            expect((await sendReportRequest({ stationId, source: 'web_app' }, routeApp)).status).toBe(200)
+        }
+        setSystemTime(now.toJSDate())
+        Settings.now = () => now.toMillis()
+
+        const body = await readRisk('?historical=1')
+
+        expect(body.segments_risk[segmentA]).toMatchObject({ historical: true, color: YELLOW })
+        expect(body.segments_risk[segmentB]).toMatchObject({ historical: true, color: YELLOW })
+    })
+
+    it('lets live risk override historical risk', async () => {
+        const now = DateTime.fromISO('2024-01-15T12:00:00.000Z', { zone: 'utc' })
+        const old = now.minus({ days: 3 })
+        const liveStation = longestStationIds[0]!
+        const nearStation = longestStationIds[2]!
+        const farStation = longestStationIds[longestStationIds.length - 1]!
+
+        for (let offset = 0; offset < 3; offset++) {
+            await sendReportAt(old.minus({ minutes: offset }).toJSDate(), nearStation, longestLineId)
+        }
+        for (let offset = 0; offset < 2; offset++) {
+            await sendReportAt(old.minus({ hours: 1, minutes: offset }).toJSDate(), farStation, longestLineId)
+        }
+        await sendReportAt(now.minus({ minutes: 5 }).toJSDate(), liveStation, longestLineId)
+        setSystemTime(now.toJSDate())
+        Settings.now = () => now.toMillis()
+
+        const plain = await readRisk()
+        const withHistorical = await readRisk('?historical=1')
+
+        expect(Object.keys(plain.segments_risk).length).toBeGreaterThan(0)
+        for (const [sid, data] of Object.entries(plain.segments_risk)) {
+            expect(data).not.toHaveProperty('historical')
+            expect(withHistorical.segments_risk[sid]).toEqual(data)
+        }
+
+        const historicalEntries = Object.values(withHistorical.segments_risk).filter((data) => data.historical === true)
+        expect(historicalEntries.length).toBeGreaterThan(0)
+        for (const data of historicalEntries) {
+            expect(data.risk).toBeGreaterThan(0.2)
+            expect(data.color).toBe(YELLOW)
         }
     })
 })

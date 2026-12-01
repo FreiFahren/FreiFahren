@@ -32,7 +32,7 @@ const COLORS = {
     darkRed: '#A92725',
 } as const
 
-const riskToColor = (risk: number): string => {
+export const riskToColor = (risk: number): string => {
     if (risk <= 0.2) return COLORS.green
     if (risk <= 0.5) return COLORS.yellow
     if (risk <= 0.9) return COLORS.red

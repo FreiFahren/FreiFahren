@@ -14,7 +14,7 @@ import { Map as MapGL, type ViewStateChangeEvent } from 'react-map-gl/maplibre';
 const pmtilesProtocol = new Protocol();
 maplibregl.addProtocol('pmtiles', pmtilesProtocol.tile);
 
-import { useRisk } from '@/api/risk';
+import { useRisk } from '@/hooks/use-risk';
 import { useSegments } from '@/api/transit';
 import { track } from '@/lib/analytics';
 import { currentCity } from '@/lib/city';

@@ -88,6 +88,18 @@ type RawReportSummary = Pick<typeof reports.$inferSelect, 'timestamp' | 'station
     isPredicted: boolean
 }
 
+type PredictionCandidate = {
+    stationId: StationId
+    timestamp: Date
+    lineId: string | null
+}
+
+/*
+ * `likelyLineId` is the line most often reported at the station, weighted like the station score.
+ * It stays on the server: markers keep `lineId: null`, because a predicted report names no line.
+ */
+type PredictedReport = RawReportSummary & { likelyLineId: string | null }
+
 /*
  * `expiresAt` is when the report stops counting as live (see report-decay.ts), serialised as an ISO
  * instant like `timestamp`. It can be in the past: a historical query returns reports that expired
@@ -251,32 +263,26 @@ export class ReportsService {
          */
         const quotaReports =
             mode === 'live' ? result.filter((report) => isLive(report, currentTime.toMillis())) : result
-        const predictedReportsThreshold = calculatePredictedReportsThreshold(currentTime)
-        if (quotaReports.length < predictedReportsThreshold) {
-            const numberOfReportsToFetch = predictedReportsThreshold - quotaReports.length
-            const reportedStationIds = new Set(quotaReports.map((r) => r.stationId as StationId))
-
-            if (stationId !== undefined && reportedStationIds.has(stationId)) return result
-
-            // The allowed-station lookup may read the full station list and the historic
-            // Candidate fetch reads recent reports; the two are independent, so issue
-            // Them concurrently rather than as back-to-back D1 round-trips.
-            const [allowedStationIds, candidateRows] = await Promise.all([
-                this.resolveAllowedStationIds(stationId, reportedStationIds),
-                this.loadPredictionCandidates(stationId, viewer),
-            ])
-            const historicReports = this.predictReports(
-                numberOfReportsToFetch,
-                from,
-                to,
-                currentTime,
-                allowedStationIds,
-                candidateRows
-            )
-            // Predicted reports stand in for missing data rather than describing an event that
-            // ages, so they have no expiry — see the `ReportSummary` note.
-            result.push(...historicReports.map((report) => ({ ...report, expiresAt: null })))
-        }
+        const { reports: historicReports } = await this.gapFill({
+            from,
+            to,
+            stationId,
+            currentTime,
+            viewer,
+            quotaReports,
+        })
+        // Predicted reports stand in for missing data rather than describing an event that
+        // ages, so they have no expiry — see the `ReportSummary` note.
+        result.push(
+            ...historicReports.map((report) => ({
+                timestamp: report.timestamp,
+                stationId: report.stationId,
+                directionId: report.directionId,
+                lineId: report.lineId,
+                isPredicted: report.isPredicted,
+                expiresAt: null,
+            }))
+        )
 
         return result
     }
@@ -334,6 +340,24 @@ export class ReportsService {
         return annotated.filter((report) => isLive(report, currentTime.toMillis()))
     }
 
+    // The predictions the live map shows next to `liveReports`, which the caller has already loaded.
+    async getLiveMapPredictions({
+        from,
+        to,
+        currentTime,
+        viewer,
+        liveReports,
+    }: {
+        from: DateTime
+        to: DateTime
+        currentTime: DateTime
+        viewer?: ViewerContext
+        liveReports: readonly { stationId: string }[]
+    }): Promise<PredictedReport[]> {
+        const { reports: predicted } = await this.gapFill({ from, to, currentTime, viewer, quotaReports: liveReports })
+        return predicted
+    }
+
     // Determines which stations the prediction algorithm may emit reports for.
     // When the query is scoped to a specific station, predictions are restricted to that station.
     // When the query is unscoped, any station that hasn't already reported is a candidate.
@@ -349,9 +373,48 @@ export class ReportsService {
         return new Set((Object.keys(allStations) as StationId[]).filter((id) => !reportedStationIds.has(id)))
     }
 
+    private async gapFill({
+        from,
+        to,
+        stationId,
+        currentTime,
+        viewer,
+        quotaReports,
+    }: {
+        from: DateTime
+        to: DateTime
+        stationId?: StationId
+        currentTime: DateTime
+        viewer?: ViewerContext
+        quotaReports: readonly { stationId: string }[]
+    }): Promise<{ reports: PredictedReport[] }> {
+        const predictedReportsThreshold = calculatePredictedReportsThreshold(currentTime)
+        if (quotaReports.length >= predictedReportsThreshold) return { reports: [] }
+
+        const numberOfReportsToFetch = predictedReportsThreshold - quotaReports.length
+        const reportedStationIds = new Set(quotaReports.map((report) => report.stationId as StationId))
+        if (stationId !== undefined && reportedStationIds.has(stationId)) {
+            return { reports: [] }
+        }
+
+        // The allowed-station lookup may read the full station list and the historic
+        // Candidate fetch reads recent reports; the two are independent, so issue
+        // Them concurrently rather than as back-to-back D1 round-trips.
+        const [allowedStationIds, candidates] = await Promise.all([
+            this.resolveAllowedStationIds(stationId, reportedStationIds),
+            this.loadPredictionCandidates(stationId, viewer),
+        ])
+        return {
+            reports: this.predictReports(numberOfReportsToFetch, from, to, currentTime, allowedStationIds, candidates),
+        }
+    }
+
     // Latest visible reports, which `predictReports` scores per station.
     // Fetched separately so getReports can run it concurrently with resolveAllowedStationIds.
-    private async loadPredictionCandidates(stationId?: StationId, viewer?: ViewerContext) {
+    private async loadPredictionCandidates(
+        stationId?: StationId,
+        viewer?: ViewerContext
+    ): Promise<PredictionCandidate[]> {
         const rows = await this.db
             .select({
                 stationId: reports.stationId,
@@ -374,7 +437,11 @@ export class ReportsService {
          * asks only about trust.
          */
         const visible = selectVisibleReports(rows, { minStationTrust: viewer?.minStationTrust ?? 0 })
-        return visible.rows.map((row) => ({ stationId: row.stationId, timestamp: row.timestamp }))
+        return visible.rows.map((row) => ({
+            stationId: row.stationId,
+            timestamp: row.timestamp,
+            lineId: row.lineId,
+        }))
     }
 
     private predictReports(
@@ -384,7 +451,7 @@ export class ReportsService {
         currentTime: DateTime,
         allowedStationIds: ReadonlySet<StationId>,
         candidateRows: Awaited<ReturnType<ReportsService['loadPredictionCandidates']>>
-    ): RawReportSummary[] {
+    ): PredictedReport[] {
         if (numberOfReportsToFetch <= 0) return []
         if (allowedStationIds.size === 0) return []
 
@@ -401,7 +468,10 @@ export class ReportsService {
         const zone = currentTime.zone
         const currentMillis = currentTime.toMillis()
         const rangeEnd = to.setZone(zone)
-        const byStation = new Map<StationId, { score: number; latestMillis: number }>()
+        const byStation = new Map<
+            StationId,
+            { score: number; latestMillis: number; lineWeights: Map<string, number> }
+        >()
         for (const row of candidateRows) {
             const reportMillis = row.timestamp.getTime()
             const ageMillis = Math.max(0, currentMillis - reportMillis)
@@ -410,13 +480,28 @@ export class ReportsService {
                 0.5 ** (ageMillis / PREDICTION_HALF_LIFE_MS) *
                 Math.exp(-(distanceHours * distanceHours) / (2 * PREDICTION_TIME_OF_DAY_SIGMA_HOURS ** 2))
 
-            const current = byStation.get(row.stationId)
+            let current = byStation.get(row.stationId)
             if (current === undefined) {
-                byStation.set(row.stationId, { score: weight, latestMillis: reportMillis })
-                continue
+                current = { score: 0, latestMillis: reportMillis, lineWeights: new Map() }
+                byStation.set(row.stationId, current)
             }
             current.score += weight
             if (reportMillis > current.latestMillis) current.latestMillis = reportMillis
+            if (row.lineId !== null) {
+                current.lineWeights.set(row.lineId, (current.lineWeights.get(row.lineId) ?? 0) + weight)
+            }
+        }
+
+        const likelyLineId = (stationId: StationId): string | null => {
+            let best: string | null = null
+            let bestWeight = 0
+            for (const [lineId, weight] of byStation.get(stationId)?.lineWeights ?? []) {
+                if (weight > bestWeight || (weight === bestWeight && best !== null && lineId < best)) {
+                    best = lineId
+                    bestWeight = weight
+                }
+            }
+            return best
         }
 
         const rankedStationIds = [...byStation.entries()]
@@ -441,6 +526,7 @@ export class ReportsService {
             directionId: null,
             lineId: null,
             isPredicted: true,
+            likelyLineId: likelyLineId(stationId),
         }))
     }
 

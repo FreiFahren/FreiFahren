@@ -9,6 +9,7 @@ i18n.addResourceBundle('en', NAMESPACE, {
   hideRiskLayer: 'Show line colours instead of risk',
   riskLow: 'Low',
   riskHigh: 'High',
+  historicalRisk: 'Dashed: inspections are often reported here',
 });
 
 i18n.addResourceBundle('de', NAMESPACE, {
@@ -18,4 +19,5 @@ i18n.addResourceBundle('de', NAMESPACE, {
   hideRiskLayer: 'Linienfarben statt Risiko anzeigen',
   riskLow: 'Gering',
   riskHigh: 'Hoch',
+  historicalRisk: 'Gestrichelt: hier werden oft Kontrollen gemeldet',
 });

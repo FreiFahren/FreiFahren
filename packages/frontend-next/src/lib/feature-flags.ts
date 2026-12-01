@@ -8,16 +8,22 @@ import { isPreviewBuild, optionalEnv } from '@/lib/utils';
 // is false until the SDK loads and PostHog resolves flags, and false forever when analytics is
 // disabled (no key, or a 'denied'/DNT session that never initializes the SDK). Fail-closed: a
 // gated feature stays hidden unless PostHog affirmatively turns it on. Signed-in accounts can be
-// targeted through the `account_id` person property (see setPostHogFlagAccount).
+// targeted through the `account_id` person property (see setPostHogFlagAccount), and a city
+// through `city`.
 export const FEATURE_FLAGS = {
   citySwitcher: 'city-switcher',
   contributeModalTiming: 'contribute-modal-timing',
   announcements: 'announcements',
   accounts: 'accounts',
   fund: 'fund',
+  historicalRisk: 'historical-risk',
 } as const;
 
 type FlagKey = (typeof FEATURE_FLAGS)[keyof typeof FEATURE_FLAGS];
+
+// The flag cookie is shared across city subdomains, so a cached value may belong to another city.
+// Flags targeted by city wait for this page's own /flags response instead.
+const CITY_SCOPED_FLAGS: ReadonlySet<FlagKey> = new Set([FEATURE_FLAGS.historicalRisk]);
 
 export type ContributeModalTimingVariant = 'control' | 'test';
 
@@ -42,7 +48,7 @@ function ensureSubscribed(): void {
     const sync = () => {
       let changed = false;
       for (const key of Object.values(FEATURE_FLAGS)) {
-        const next = posthog.isFeatureEnabled(key) ?? false;
+        const next = posthog.isFeatureEnabled(key, { fresh: CITY_SCOPED_FLAGS.has(key) }) ?? false;
         const nextVariant = posthog.getFeatureFlag(key) ?? false;
         if (values.get(key) !== next) {
           values.set(key, next);

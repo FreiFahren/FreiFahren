@@ -37,6 +37,8 @@ describe('Predicted reports by time of day and recency', () => {
         expect(response.status).toBe(200)
         const body = (await response.json()) as Report[]
         expect(body.every((report) => report.isPredicted)).toBe(true)
+        // The line a prediction is likely on only feeds the risk layer; markers name no line.
+        expect(body.every((report) => !('likelyLineId' in report))).toBe(true)
         return body.map((report) => report.stationId)
     }
 
