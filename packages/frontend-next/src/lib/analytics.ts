@@ -88,7 +88,8 @@ type AnalyticsEvents = {
   // denominator being map pageviews. `zoom` is where the reveal happened.
   secondary_lines_revealed: { zoom: number };
   station_selected: { source: 'map' | 'search' | 'report' | 'reports_list' };
-  report_marker_selected: { report_age_minutes: number };
+  // `is_predicted` tells taps on faded predicted markers apart from taps on real reports.
+  report_marker_selected: { report_age_minutes: number | null; is_predicted: boolean };
   // A tap on a line on the map. `line_count` above 1 means several lines ran under the tap and
   // the picker opened instead of a line's detail.
   map_line_selected: { line_count: number };
@@ -99,7 +100,11 @@ type AnalyticsEvents = {
     line_type: 'subway' | 'light_rail' | 'tram' | 'bus' | null;
   };
   reports_tab_selected: { tab: 'summary' | 'lines' | 'reports' };
-  report_row_selected: { report_age_minutes: number; has_line: boolean; has_direction: boolean };
+  report_row_selected: {
+    report_age_minutes: number | null;
+    has_line: boolean;
+    has_direction: boolean;
+  };
   matching_reports_shown: MatchingReportsContext;
   matching_reports_opened: MatchingReportsContext;
   matching_reports_link_clicked: MatchingReportsContext;

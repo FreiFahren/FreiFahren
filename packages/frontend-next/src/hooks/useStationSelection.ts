@@ -67,10 +67,15 @@ export function useStationSelection(): UseStationSelectionResult {
       (feature) => feature.layer.id === REPORTS_HIT_LAYER_ID,
     );
     if (reportFeature) {
-      const { stationId, timestamp } = reportFeature.properties as ReportPointProps;
+      const { stationId, timestamp, isPredicted } = reportFeature.properties as ReportPointProps;
       selectOnceConfirmed(event.point, () => {
-        const ageMinutes = Math.round((Date.now() - new Date(timestamp).getTime()) / 60000);
-        track('report_marker_selected', { report_age_minutes: ageMinutes });
+        const ageMinutes = isPredicted
+          ? null
+          : Math.round((Date.now() - new Date(timestamp).getTime()) / 60000);
+        track('report_marker_selected', {
+          report_age_minutes: ageMinutes,
+          is_predicted: isPredicted,
+        });
         markReportViewed(stationId, timestamp);
         void navigate({ to: ReportDetailRoute.to, params: { stationId } });
       });

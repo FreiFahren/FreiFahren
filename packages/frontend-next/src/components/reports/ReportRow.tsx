@@ -73,7 +73,9 @@ export function ReportRow({
     onSelect?.();
     selectionTap();
     track('report_row_selected', {
-      report_age_minutes: Math.round((Date.now() - new Date(report.timestamp).getTime()) / 60000),
+      report_age_minutes: report.isPredicted
+        ? null
+        : Math.round((Date.now() - new Date(report.timestamp).getTime()) / 60000),
       has_line: report.lineId !== null,
       has_direction: report.directionId !== null,
     });

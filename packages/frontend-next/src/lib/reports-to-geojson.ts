@@ -14,6 +14,7 @@ export type ReportPointProps = {
   opacity: number;
   pulse: boolean;
   bearing: number | null;
+  isPredicted: boolean;
 };
 
 /*
@@ -57,6 +58,7 @@ export function reportsToGeoJSON(
           opacity,
           pulse,
           bearing: reportDirectionBearing(report, lines, stations),
+          isPredicted: report.isPredicted,
         },
       },
     ];
