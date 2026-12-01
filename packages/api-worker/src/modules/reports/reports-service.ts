@@ -23,6 +23,17 @@ import { annotateReportExpiry, isLive } from './report-decay'
 const MIN_PREDICTED_REPORTS_THRESHOLD = 1
 const MAX_PREDICTED_REPORTS_THRESHOLD = 7
 
+const DAY_MS = 24 * 60 * 60 * 1000
+const PREDICTION_HALF_LIFE_MS = 30 * DAY_MS
+const PREDICTION_TIME_OF_DAY_SIGMA_HOURS = 1.5
+
+// Hours between two times of day, wrapping at midnight (0 to 12).
+const hoursBetweenTimesOfDay = (left: DateTime, right: DateTime): number => {
+    const hourOfDay = (time: DateTime) => time.hour + time.minute / 60 + time.second / 3600
+    const diff = Math.abs(hourOfDay(left) - hourOfDay(right))
+    return Math.min(diff, 24 - diff)
+}
+
 type LuxonWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7
 
 const isWeekend = (weekday: LuxonWeekday): boolean => weekday === 6 || weekday === 7
@@ -258,6 +269,7 @@ export class ReportsService {
                 numberOfReportsToFetch,
                 from,
                 to,
+                currentTime,
                 allowedStationIds,
                 candidateRows
             )
@@ -337,8 +349,8 @@ export class ReportsService {
         return new Set((Object.keys(allStations) as StationId[]).filter((id) => !reportedStationIds.has(id)))
     }
 
-    // Recent reports used as the historic sample for prediction. Fetched separately
-    // So getReports can run it concurrently with resolveAllowedStationIds.
+    // Latest visible reports, which `predictReports` scores per station.
+    // Fetched separately so getReports can run it concurrently with resolveAllowedStationIds.
     private async loadPredictionCandidates(stationId?: StationId, viewer?: ViewerContext) {
         const rows = await this.db
             .select({
@@ -369,6 +381,7 @@ export class ReportsService {
         numberOfReportsToFetch: number,
         from: DateTime,
         to: DateTime,
+        currentTime: DateTime,
         allowedStationIds: ReadonlySet<StationId>,
         candidateRows: Awaited<ReturnType<ReportsService['loadPredictionCandidates']>>
     ): RawReportSummary[] {
@@ -378,57 +391,57 @@ export class ReportsService {
         // We only want predicted timestamps to appear old, so we constrain them to the first quarter of the requested range.
         // We limit to the first quarter to make it obvious to users that this data is historic/less reliable.
         const fromMillis = from.toMillis()
-        const toMillis = to.toMillis()
-        const rangeMillis = Math.max(0, toMillis - fromMillis)
-        const toRandomDate = (millis: number): Date => new Date(Math.floor(millis))
+        const quarterRangeMillis = Math.max(0, to.toMillis() - fromMillis) / 4
 
-        const randomTimestampInWindow = (windowStartMillis: number, windowEndMillis: number): Date => {
-            const clampedStartMillis = Math.max(fromMillis, Math.min(windowStartMillis, toMillis))
-            const clampedEndMillis = Math.max(fromMillis, Math.min(windowEndMillis, toMillis))
-            const windowRange = clampedEndMillis - clampedStartMillis
-            const millis = clampedStartMillis + Math.random() * windowRange
-            return toRandomDate(millis)
-        }
+        /*
+         * A report counts less the older it is and the further its time of day is from the end of the requested
+         * range. Times of day are compared on the city's clock, so a report from before a daylight saving switch
+         * still lines up with the same local hour.
+         */
+        const zone = currentTime.zone
+        const currentMillis = currentTime.toMillis()
+        const rangeEnd = to.setZone(zone)
+        const byStation = new Map<StationId, { score: number; latestMillis: number }>()
+        for (const row of candidateRows) {
+            const reportMillis = row.timestamp.getTime()
+            const ageMillis = Math.max(0, currentMillis - reportMillis)
+            const distanceHours = hoursBetweenTimesOfDay(rangeEnd, DateTime.fromJSDate(row.timestamp, { zone }))
+            const weight =
+                0.5 ** (ageMillis / PREDICTION_HALF_LIFE_MS) *
+                Math.exp(-(distanceHours * distanceHours) / (2 * PREDICTION_TIME_OF_DAY_SIGMA_HOURS ** 2))
 
-        const firstQuarterEndMillis = fromMillis + Math.floor(rangeMillis / 4)
-        const firstHalfEndMillis = fromMillis + Math.floor(rangeMillis / 2)
-
-        const usedStationIds = new Set<StationId>()
-        const maxUniqueCount = Math.min(numberOfReportsToFetch, allowedStationIds.size)
-
-        const results: RawReportSummary[] = []
-
-        // We only use `guessStation`. If we get a disallowed/duplicate/undefined guess, we broaden the timestamp window
-        // (first quarter -> first half -> full range) and retry.
-        const windows = [
-            { start: fromMillis, end: firstQuarterEndMillis },
-            { start: fromMillis, end: firstHalfEndMillis },
-            { start: fromMillis, end: toMillis },
-        ]
-
-        const triesPerWindow = 25
-
-        for (const window of windows) {
-            for (let attempts = 0; attempts < triesPerWindow && results.length < maxUniqueCount; attempts++) {
-                const timestamp = randomTimestampInWindow(window.start, window.end)
-                const guessTime = DateTime.fromJSDate(timestamp, { zone: 'utc' })
-
-                const guessInput: { stationId?: StationId } = {}
-                const guessed = guessStation(candidateRows)(guessTime.hour, guessTime.weekday)(guessInput)
-
-                const stationId = guessed.stationId
-                if (stationId === undefined) continue
-                if (!allowedStationIds.has(stationId)) continue
-                if (usedStationIds.has(stationId)) continue
-
-                usedStationIds.add(stationId)
-                results.push({ timestamp, stationId, directionId: null, lineId: null, isPredicted: true })
+            const current = byStation.get(row.stationId)
+            if (current === undefined) {
+                byStation.set(row.stationId, { score: weight, latestMillis: reportMillis })
+                continue
             }
+            current.score += weight
+            if (reportMillis > current.latestMillis) current.latestMillis = reportMillis
         }
 
-        // Prediction is inherently best-effort: if we cannot infer enough unique stations from history,
-        // We return the subset we managed to infer instead of failing the whole request.
-        return results
+        const rankedStationIds = [...byStation.entries()]
+            .sort((left, right) => {
+                const scoreDiff = right[1].score - left[1].score
+                if (scoreDiff !== 0) return scoreDiff
+                const timeDiff = right[1].latestMillis - left[1].latestMillis
+                if (timeDiff !== 0) return timeDiff
+                if (left[0] < right[0]) return -1
+                if (left[0] > right[0]) return 1
+                return 0
+            })
+            .map(([stationId]) => stationId)
+
+        const selectedStationIds = rankedStationIds
+            .filter((stationId) => allowedStationIds.has(stationId))
+            .slice(0, numberOfReportsToFetch)
+
+        return selectedStationIds.map((stationId) => ({
+            timestamp: new Date(Math.floor(fromMillis + Math.random() * quarterRangeMillis)),
+            stationId,
+            directionId: null,
+            lineId: null,
+            isPredicted: true,
+        }))
     }
 
     async postProcessReport(reportData: RawReport): Promise<InsertReport> {

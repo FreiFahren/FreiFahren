@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 
 import type { Bindings } from '../src/app-env'
 import { app } from '../src/index'
+import { db, lineStations } from './test-db'
 import type {
     IntakeRequest,
     NormalizedReport,
@@ -186,3 +187,42 @@ export const sendReportRequest = async (payload: object, routeApp = app) =>
         },
         routeApp
     )
+
+export const sendReportAt = async (timestamp: Date, stationId: string, lineId: string, routeApp = app) => {
+    setSystemTime(timestamp)
+    const response = await sendReportRequest({ stationId, lineId, source: 'web_app' }, routeApp)
+    if (response.status !== 200) throw new Error(`report request failed with ${response.status}`)
+}
+
+// The line with the most stations in the seeded network, its stations in route order.
+export const findLongestLine = async (): Promise<{ lineId: string; stationIds: string[] }> => {
+    const rows = await db
+        .select({ lineId: lineStations.lineId, stationId: lineStations.stationId, order: lineStations.order })
+        .from(lineStations)
+    const stopsByLine = new Map<string, { stationId: string; order: number }[]>()
+    for (const row of rows) {
+        stopsByLine.set(row.lineId, [...(stopsByLine.get(row.lineId) ?? []), row])
+    }
+    const longest = [...stopsByLine.entries()].sort((left, right) => right[1].length - left[1].length)[0]
+    if (longest === undefined || longest[1].length < 8) throw new Error('expected a line with at least 8 stations')
+    return {
+        lineId: longest[0],
+        stationIds: longest[1].sort((left, right) => left.order - right.order).map((stop) => stop.stationId),
+    }
+}
+
+export const sendReportBurstAround = async ({
+    center,
+    stationId,
+    lineId,
+    count,
+}: {
+    center: Date
+    stationId: string
+    lineId: string
+    count: number
+}) => {
+    for (let index = 0; index < count; index++) {
+        await sendReportAt(new Date(center.getTime() + (index - (count - 1) / 2) * 60 * 1000), stationId, lineId)
+    }
+}
