@@ -84,18 +84,38 @@ describe('map line groups', () => {
     ]);
   });
 
-  it('can hide train geometry while retaining segments with missing line metadata', () => {
-    const train = { ...line('RE1', '#7DAD4C', ['a', 'b']), type: 'train' as const };
-    const unknown = line('U1', '#007734', ['a', 'b']);
-    const segments = segmentsFor([train, unknown]);
-    const hidden = new Set(['train'] as const);
+  it.each([true, false])(
+    'keeps only known visible segments with buses hidden (bus metadata present: %s)',
+    (hasBusMetadata) => {
+      const subway = line('U1', '#007734', ['a', 'b']);
+      const bus = line('M29', '#7DAD4C', ['a', 'b'], 'bus');
+      const segments = segmentsFor([subway, bus, line('U2', '#16683D', ['a', 'b'])]);
+      const lines = hasBusMetadata ? [subway, bus] : [subway];
 
-    expect(availableLineGroups([train])).toEqual(['train']);
-    expect(filterLineVisibility(segments, [], hidden).segments).toBe(segments);
-    const visible = filterLineVisibility(segments, [train], hidden);
-    expect(visible.lines).toEqual([]);
-    expect(visible.segments.features).toEqual(segments.features.slice(1));
+      const visible = filterLineVisibility(segments, lines, new Set(['bus']));
+      expect(visible.lines).toEqual([subway]);
+      expect(visible.segments.features).toEqual(segments.features.slice(0, 1));
+    },
+  );
+
+  it('hides all segments when a mode is hidden and line metadata is empty', () => {
+    const segments = segmentsFor([line('U1', '#007734', ['a', 'b'])]);
+
+    expect(filterLineVisibility(segments, [], new Set(['train'])).segments.features).toEqual([]);
   });
+
+  it.each([true, false])(
+    'returns the original segments and lines with no modes hidden (metadata present: %s)',
+    (hasMetadata) => {
+      const subway = line('U1', '#007734', ['a', 'b']);
+      const segments = segmentsFor([subway]);
+      const lines = hasMetadata ? [subway] : [];
+
+      const visible = filterLineVisibility(segments, lines, new Set());
+      expect(visible.segments).toBe(segments);
+      expect(visible.lines).toBe(lines);
+    },
+  );
 });
 
 describe('buildLineLabels', () => {

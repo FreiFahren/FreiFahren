@@ -35,20 +35,17 @@ export function filterLineVisibility<T extends FilterableLine>(
   hiddenGroups: ReadonlySet<MapLineFilterGroup>,
   overrides?: Overrides,
 ): { segments: Segments; lines: T[] } {
-  if (!hiddenGroups.size || !lines.length) return { segments, lines };
+  if (!hiddenGroups.size) return { segments, lines };
 
-  const hiddenIds = new Set<string>();
-  for (const line of lines) {
-    if (hiddenGroups.has(lineGroup(line, overrides))) hiddenIds.add(line.id);
-  }
-  if (!hiddenIds.size) return { segments, lines };
+  // Segments can arrive before their line metadata, so don't assume an unmatched line is visible.
+  const visibleLines = lines.filter((line) => !hiddenGroups.has(lineGroup(line, overrides)));
+  const visibleIds = new Set(visibleLines.map((line) => line.id));
 
-  // Segments can load before their line metadata; only hide known line IDs.
   return {
-    lines: lines.filter((line) => !hiddenIds.has(line.id)),
+    lines: visibleLines,
     segments: {
       ...segments,
-      features: segments.features.filter(({ properties }) => !hiddenIds.has(properties.line)),
+      features: segments.features.filter(({ properties }) => visibleIds.has(properties.line)),
     },
   };
 }

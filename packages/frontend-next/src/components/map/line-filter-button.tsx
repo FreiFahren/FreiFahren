@@ -15,11 +15,12 @@ export function LineFilterButton() {
   if (!groups.length) return null;
 
   return (
-    <details className="pointer-events-auto relative">
-      <summary className="bg-card text-foreground hover:bg-card/80 grid h-11 w-[4.5rem] cursor-pointer list-none place-items-center rounded-lg text-center text-xs font-semibold shadow-[0_6px_16px_rgba(0,0,0,0.28)] [&::-webkit-details-marker]:hidden">
+    <details className="relative min-h-0 flex-1">
+      <summary className="bg-card text-foreground hover:bg-card/80 pointer-events-auto grid h-11 w-[4.5rem] cursor-pointer list-none place-items-center rounded-lg text-center text-xs font-semibold shadow-[0_6px_16px_rgba(0,0,0,0.28)] [&::-webkit-details-marker]:hidden">
         {t('filterLines')}
       </summary>
-      <div className="bg-card text-card-foreground absolute right-0 mt-1.5 min-w-32 rounded-lg px-3 shadow-lg">
+      {/* Leave room for the disclosure summary and its gap above the scrollable list. */}
+      <div className="bg-card text-card-foreground pointer-events-auto absolute right-0 mt-1.5 max-h-[calc(100%-3.125rem)] min-w-32 overflow-y-auto overscroll-contain rounded-lg px-3 shadow-lg">
         {groups.map((group) => (
           <label key={group} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
             <input
