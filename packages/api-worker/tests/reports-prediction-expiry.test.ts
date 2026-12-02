@@ -2,7 +2,6 @@ import { eq } from 'drizzle-orm'
 import { DateTime } from 'luxon'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { calculatePredictedReportsThreshold } from '../src/modules/reports/reports-service'
 import { db, lineStations, lines, reports } from './test-db'
 import { appRequestWithRedirect, sendReportRequest, setSystemTime } from './test-utils'
 
@@ -70,7 +69,6 @@ describe('Prediction fallback after report expiry', () => {
 
     it.each(['city', 'station'])('fills the nighttime quota despite an expired report (%s query)', async (mode) => {
         const now = DateTime.fromISO('2024-01-15T23:30:00', { zone: 'Europe/Berlin' })
-        expect(calculatePredictedReportsThreshold(now)).toBe(1)
         await seedHistory(now)
         await submitAt(now.minus({ minutes: 58 }))
 
@@ -85,8 +83,7 @@ describe('Prediction fallback after report expiry', () => {
     })
 
     it('counts only the live reports toward a mixed live/expired quota', async () => {
-        const now = DateTime.fromISO('2024-01-15T07:30:00', { zone: 'Europe/Berlin' })
-        expect(calculatePredictedReportsThreshold(now)).toBe(2)
+        const now = DateTime.fromISO('2024-01-15T06:00:00', { zone: 'Europe/Berlin' })
         await seedHistory(now)
         await submitAt(now.minus({ minutes: 58 }))
         await submitAt(now.minus({ minutes: 1 }), liveStationId)
@@ -115,7 +112,7 @@ describe('Prediction fallback after report expiry', () => {
     it.each(['past hour', '24 hours', '7 days'])(
         'preserves expired reports and the real-report quota in historical queries (%s)',
         async (window) => {
-            const now = DateTime.fromISO('2024-01-15T07:30:00', { zone: 'Europe/Berlin' })
+            const now = DateTime.fromISO('2024-01-15T06:00:00', { zone: 'Europe/Berlin' })
             await seedHistory(now)
             await submitAt(now.minus({ hours: 2, minutes: 10 }), liveStationId)
             await submitAt(now.minus({ hours: 2, minutes: 20 }), liveStationId)

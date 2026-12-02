@@ -793,6 +793,10 @@ describe('GET /v0/risk predictions', () => {
         setSystemTime(now.toJSDate())
         Settings.now = () => now.toMillis()
 
+        const mapReports = await appRequestWithRedirect('/reports?mode=live', undefined, routeApp)
+        expect(mapReports.status).toBe(200)
+        expect(await mapReports.json()).toEqual([expect.objectContaining({ stationId, isPredicted: true })])
+
         const body = await readRisk()
         expect(await readRisk('?historical=1')).toEqual(body)
         const { segmentA, segmentB } = interchange

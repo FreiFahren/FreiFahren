@@ -138,6 +138,8 @@ export interface CityCommunity {
 export interface CityReportingConfig {
     /** Forward accepted app reports into the city's Telegram group. */
     telegramForwardingEnabled: boolean
+    /** Override the weekend share of the city's weekday report target. */
+    predictionWeekendMultiplier?: number
 }
 
 /**

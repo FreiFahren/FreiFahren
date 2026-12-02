@@ -52,6 +52,7 @@ export const LEIPZIG: CityConfig = {
     timezone: 'Europe/Berlin',
     reporting: {
         telegramForwardingEnabled: true,
+        predictionWeekendMultiplier: 0.15,
     },
     map: {
         center: [12.3731, 51.3397],

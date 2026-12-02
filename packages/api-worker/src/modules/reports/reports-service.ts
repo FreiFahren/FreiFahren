@@ -19,9 +19,7 @@ import {
     assertKnownStationReference,
 } from './post-process-report'
 import { annotateReportExpiry, isLive } from './report-decay'
-
-const MIN_PREDICTED_REPORTS_THRESHOLD = 1
-const MAX_PREDICTED_REPORTS_THRESHOLD = 7
+import { calculateReportTarget } from './report-target'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const PREDICTION_HALF_LIFE_MS = 30 * DAY_MS
@@ -32,56 +30,6 @@ const hoursBetweenTimesOfDay = (left: DateTime, right: DateTime): number => {
     const hourOfDay = (time: DateTime) => time.hour + time.minute / 60 + time.second / 3600
     const diff = Math.abs(hourOfDay(left) - hourOfDay(right))
     return Math.min(diff, 24 - diff)
-}
-
-type LuxonWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7
-
-const isWeekend = (weekday: LuxonWeekday): boolean => weekday === 6 || weekday === 7
-
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
-
-const calculateBasePredictedReportsThreshold = (currentTime: DateTime): number => {
-    const minutesPastMidnight = currentTime.hour * 60 + currentTime.minute
-
-    const isSaturday = currentTime.weekday === 6
-
-    if (minutesPastMidnight >= 18 * 60 && isSaturday && minutesPastMidnight < 24 * 60) {
-        // On Saturdays, decrease linearly from 18:00 to 24:00
-        return 7 - (minutesPastMidnight - 18 * 60) * (6.0 / (6 * 60))
-    }
-
-    if (minutesPastMidnight >= 18 * 60 && minutesPastMidnight < 21 * 60) {
-        // On other days, decrease linearly from 18:00 to 21:00
-        return 7 - (minutesPastMidnight - 18 * 60) * (6.0 / (3 * 60))
-    }
-
-    if (minutesPastMidnight >= 21 * 60 || minutesPastMidnight < 7 * 60) {
-        // Stay at 1 between 21:00 to 7:00
-        return 1
-    }
-
-    if (minutesPastMidnight >= 7 * 60 && minutesPastMidnight < 9 * 60) {
-        // Increase linearly from 7:00 to 9:00
-        return 1 + (minutesPastMidnight - 7 * 60) * (6.0 / (2 * 60))
-    }
-
-    return 7
-}
-
-const calculateWeekendAdjustment = (currentTime: DateTime, baseThreshold: number): number => {
-    if (!isWeekend(currentTime.weekday as LuxonWeekday)) return 0
-
-    const truncatedBase = Math.trunc(baseThreshold)
-    return truncatedBase * 0.5
-}
-
-// Returns the integer threshold that controls how many predicted/historic reports we should show.
-export const calculatePredictedReportsThreshold = (currentTime: DateTime): number => {
-    const base = calculateBasePredictedReportsThreshold(currentTime)
-    const adjustment = calculateWeekendAdjustment(currentTime, base)
-    const threshold = base - adjustment
-
-    return Math.trunc(clamp(threshold, MIN_PREDICTED_REPORTS_THRESHOLD, MAX_PREDICTED_REPORTS_THRESHOLD))
 }
 
 type RawReportSummary = Pick<typeof reports.$inferSelect, 'timestamp' | 'stationId' | 'directionId' | 'lineId'> & {
@@ -179,7 +127,8 @@ export const selectVisibleReports = (
 export class ReportsService {
     constructor(
         private db: DbConnection,
-        private transitNetworkDataService: TransitNetworkDataService
+        private transitNetworkDataService: TransitNetworkDataService,
+        private predictionWeekendMultiplier?: number
     ) {}
 
     async getRealReports({
@@ -270,6 +219,7 @@ export class ReportsService {
             currentTime,
             viewer,
             quotaReports,
+            mode,
         })
         // Predicted reports stand in for missing data rather than describing an event that
         // ages, so they have no expiry — see the `ReportSummary` note.
@@ -356,21 +306,6 @@ export class ReportsService {
         return predicted
     }
 
-    // Determines which stations the prediction algorithm may emit reports for.
-    // When the query is scoped to a specific station, predictions are restricted to that station.
-    // When the query is unscoped, any station that hasn't already reported is a candidate.
-    private async resolveAllowedStationIds(
-        stationId: StationId | undefined,
-        reportedStationIds: ReadonlySet<StationId>
-    ): Promise<ReadonlySet<StationId>> {
-        if (stationId !== undefined) {
-            return reportedStationIds.has(stationId) ? new Set() : new Set([stationId])
-        }
-
-        const allStations = await this.transitNetworkDataService.getStations()
-        return new Set((Object.keys(allStations) as StationId[]).filter((id) => !reportedStationIds.has(id)))
-    }
-
     private async gapFill({
         from,
         to,
@@ -378,6 +313,7 @@ export class ReportsService {
         currentTime,
         viewer,
         quotaReports,
+        mode = 'live',
     }: {
         from: DateTime
         to: DateTime
@@ -385,23 +321,27 @@ export class ReportsService {
         currentTime: DateTime
         viewer?: ViewerContext
         quotaReports: readonly { stationId: string }[]
+        mode?: 'live' | 'history'
     }): Promise<{ reports: PredictedReport[] }> {
-        const predictedReportsThreshold = calculatePredictedReportsThreshold(currentTime)
-        if (quotaReports.length >= predictedReportsThreshold) return { reports: [] }
-
-        const numberOfReportsToFetch = predictedReportsThreshold - quotaReports.length
-        const reportedStationIds = new Set(quotaReports.map((report) => report.stationId as StationId))
+        const reportedStationIds = new Set(quotaReports.map((report) => report.stationId))
         if (stationId !== undefined && reportedStationIds.has(stationId)) {
             return { reports: [] }
         }
 
-        // The allowed-station lookup may read the full station list and the historic
-        // Candidate fetch reads recent reports; the two are independent, so issue
-        // Them concurrently rather than as back-to-back D1 round-trips.
-        const [allowedStationIds, candidates] = await Promise.all([
-            this.resolveAllowedStationIds(stationId, reportedStationIds),
-            this.loadPredictionCandidates(stationId, viewer),
-        ])
+        const mappedStationIds = Object.keys(await this.transitNetworkDataService.getStations())
+        const target = calculateReportTarget({
+            localTime: currentTime,
+            mappedStationCount: mappedStationIds.length,
+            weekendMultiplier: this.predictionWeekendMultiplier,
+        })
+        const occupiedSlots = mode === 'live' ? reportedStationIds.size : quotaReports.length
+        const numberOfReportsToFetch = target - occupiedSlots
+        if (numberOfReportsToFetch <= 0) return { reports: [] }
+
+        const allowedStationIds = new Set(
+            stationId === undefined ? mappedStationIds.filter((id) => !reportedStationIds.has(id)) : [stationId]
+        )
+        const candidates = await this.loadPredictionCandidates(stationId, viewer)
         return {
             reports: this.predictReports(numberOfReportsToFetch, from, to, currentTime, allowedStationIds, candidates),
         }

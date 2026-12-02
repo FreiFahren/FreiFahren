@@ -199,7 +199,7 @@ export const createCityServices = (db: DbConnection, city: CityConfig, ctx: Cach
     // Cache API entries outlive deploys, while preview deploys can replace the underlying transit seed.
     const cacheCtx: CacheCtx = ctx ? { version, waitUntil: (promise) => ctx.waitUntil(promise) } : undefined
     const transitNetworkDataService = new TransitNetworkDataService(db, city.slug, cacheCtx)
-    const reportsService = new ReportsService(db, transitNetworkDataService)
+    const reportsService = new ReportsService(db, transitNetworkDataService, city.reporting.predictionWeekendMultiplier)
     return {
         transitNetworkDataService,
         reportsService,

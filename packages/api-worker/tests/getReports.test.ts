@@ -8,7 +8,7 @@ import {
     getDefaultReportsRange,
     MAX_REPORTS_TIMEFRAME,
 } from '../src/modules/reports/constants'
-import { calculatePredictedReportsThreshold, ReportsService } from '../src/modules/reports/reports-service'
+import { ReportsService } from '../src/modules/reports/reports-service'
 import { db, lineStations, lines, reports } from './test-db'
 import { appRequestWithRedirect, findLongestLine, sendReportRequest, setSystemTime } from './test-utils'
 
@@ -292,7 +292,7 @@ describe('Predicted reports', () => {
 
     it('returns one predicted station per gap, most reported first', async () => {
         const now = DateTime.fromISO('2024-01-15T14:00:00.000Z', { zone: 'utc' })
-        const threshold = calculatePredictedReportsThreshold(now.setZone('Europe/Berlin'))
+        const threshold = 7
         const stations = allStationIds.slice(0, threshold + 1)
         expect(stations.length).toBe(threshold + 1)
 
@@ -330,9 +330,9 @@ describe('Predicted reports', () => {
         expect(body.filter((report) => !report.isPredicted)).toEqual([])
     })
 
-    it('uses the next stations when the most reported one already has a live report', async () => {
+    it('uses the next stations and counts multiple live reports at one station once', async () => {
         const now = DateTime.fromISO('2024-01-15T14:00:00.000Z', { zone: 'utc' })
-        const threshold = calculatePredictedReportsThreshold(now.setZone('Europe/Berlin'))
+        const threshold = 7
         const stations = allStationIds.slice(0, threshold)
         expect(stations.length).toBe(threshold)
 
@@ -344,6 +344,7 @@ describe('Predicted reports', () => {
             }
         }
 
+        await sendReportAt(now.minus({ seconds: 30 }).toJSDate(), stations[0], testLineId)
         await sendReportAt(now.toJSDate(), stations[0], testLineId)
         setSystemTime(now.toJSDate())
 
@@ -357,6 +358,7 @@ describe('Predicted reports', () => {
         const predictedReports = body.filter((report) => report.isPredicted)
         const liveStationIds = new Set(body.filter((report) => !report.isPredicted).map((report) => report.stationId))
 
+        expect(body.filter((report) => !report.isPredicted)).toHaveLength(2)
         expect(liveStationIds).toEqual(new Set([stations[0]]))
         expect(predictedReports.map((report) => report.stationId)).toEqual(stations.slice(1))
         expect(predictedReports.every((report) => report.isPredicted)).toBe(true)
@@ -449,11 +451,12 @@ describe('Predicted reports threshold', () => {
     })
 
     it.each([
-        ['2024-01-15T07:00:00Z', 8, 1, 4],
-        ['2024-07-15T06:00:00Z', 8, 1, 4],
+        ['2024-01-15T07:00:00Z', 8, 1, 5],
+        ['2024-07-15T06:00:00Z', 8, 1, 5],
         ['2024-07-15T18:00:00Z', 20, 1, 3],
-        ['2024-07-15T19:00:00Z', 21, 1, 1],
+        ['2024-07-15T19:00:00Z', 21, 1, 2],
         ['2024-07-13T22:30:00Z', 0, 7, 1],
+        ['2024-07-14T10:00:00Z', 12, 7, 4],
         ['2024-03-31T00:30:00Z', 1, 7, 1],
         ['2024-03-31T01:30:00Z', 3, 7, 1],
         ['2024-10-27T00:30:00Z', 2, 7, 1],
@@ -475,10 +478,9 @@ describe('Predicted reports threshold', () => {
                     expect(currentTime.toMillis()).toBe(now.toMillis())
                     expect(currentTime.hour).toBe(hour)
                     expect(currentTime.weekday).toBe(weekday)
-                    expect(calculatePredictedReportsThreshold(currentTime)).toBe(threshold)
                     const body = (await response.json()) as Array<{ isPredicted: boolean; stationId: string }>
-                    expect(body.length).toBeGreaterThan(0)
-                    expect(body.length).toBeLessThanOrEqual(threshold)
+                    const cityTarget = city === 'leipzig' && weekday >= 6 ? 1 : threshold
+                    expect(body).toHaveLength(path === '/reports' ? cityTarget : 1)
                     expect(body.every((report) => report.isPredicted)).toBe(true)
                     if (path !== '/reports') {
                         expect(body.every((report) => report.stationId === testStations[0])).toBe(true)
