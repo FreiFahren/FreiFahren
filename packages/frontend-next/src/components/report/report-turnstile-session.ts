@@ -16,21 +16,24 @@ type CheckContext = {
   flowVersion: typeof REPORT_TURNSTILE_FLOW_VERSION;
   attemptNumber: number;
 };
-export type ReportTurnstileStageEvent = CheckContext & {
-  attemptId?: string;
-  flow: 'prefetch' | 'submit';
-  stage: TurnstileStage | 'interaction_deferred' | 'joined_timeout_retry_started';
-  elapsedMs: number;
-  reason?: TurnstileFailureReason;
-  errorCode?: string;
-};
+export type ReportTurnstileStageEvent = CheckContext &
+  Partial<CheckDetails> & {
+    attemptId?: string;
+    flow: 'prefetch' | 'submit';
+    stage: TurnstileStage | 'interaction_deferred' | 'joined_timeout_retry_started';
+    elapsedMs: number;
+  };
 type CheckDetails = {
+  // Count starts at render. Message times are wall-clock offsets from that render.
+  pageFrameMessageCount?: number;
+  pageFrameMessageMs?: number;
+  pageFrameLastMessageMs?: number;
+  widgetDurationMs?: number;
+  widgetForegroundMs?: number;
   reason?: TurnstileFailureReason;
   errorCode?: string;
   scriptDurationMs?: number;
-  widgetDurationMs?: number;
   pageFrameResourceMs?: number;
-  pageFrameMessageMs?: number;
   pageFrameCspBlockedMs?: number;
   hiddenMs: number;
   scriptRetries: number;
@@ -220,18 +223,33 @@ export class ReportTurnstileSession {
     let ready: number | undefined;
     let renderStarted: number | undefined;
     let hiddenSince: number | undefined;
-    const stage = (name: ReportTurnstileStageEvent['stage']) => {
-      const now = performance.now();
+    const hiddenAt = (now: number) =>
+      details.hiddenMs + (hiddenSince === undefined ? 0 : elapsed(hiddenSince, now));
+    let hiddenAtRender = 0;
+    const stage = (
+      name: ReportTurnstileStageEvent['stage'],
+      now = performance.now(),
+      summary?: CheckDetails,
+    ) => {
       if (name === 'script_retry') details.scriptRetries++;
       if (name === 'script_ready') ready = now;
-      if (name === 'widget_render_started') renderStarted = now;
+      if (name === 'widget_render_started') {
+        renderStarted = now;
+        hiddenAtRender = hiddenAt(now);
+        details.pageFrameMessageCount = 0;
+      }
       if (renderStarted !== undefined) {
         if (name === 'page_challenge_frame_csp_block')
           details.pageFrameCspBlockedMs = elapsed(renderStarted, now);
         if (name === 'page_challenge_frame_resource')
           details.pageFrameResourceMs = elapsed(renderStarted, now);
-        if (name === 'page_challenge_frame_message')
-          details.pageFrameMessageMs = elapsed(renderStarted, now);
+        if (name === 'page_challenge_frame_message') {
+          const messageMs = elapsed(renderStarted, now);
+          details.pageFrameMessageCount = (details.pageFrameMessageCount ?? 0) + 1;
+          details.pageFrameLastMessageMs = messageMs;
+          if (details.pageFrameMessageMs !== undefined) return;
+          details.pageFrameMessageMs = messageMs;
+        }
       }
       if (name === 'interaction_required') details.interactionRequired = true;
       if (name === 'hidden') hiddenSince ??= now;
@@ -244,8 +262,7 @@ export class ReportTurnstileSession {
           ...context,
           stage: name,
           elapsedMs: elapsed(start, now),
-          reason: details.reason,
-          errorCode: details.errorCode,
+          ...summary,
         });
       } catch {
         // A telemetry outage cannot change the result of verification.
@@ -253,6 +270,7 @@ export class ReportTurnstileSession {
     };
 
     let device: DeviceOutcome;
+    let terminalStage: 'token_received' | 'error' | 'cancelled';
     try {
       // Install the owning state before a provider callback can synchronously cancel the check.
       await Promise.resolve();
@@ -264,20 +282,26 @@ export class ReportTurnstileSession {
         onStage: (name) => {
           if (name === 'interaction_required' && this.deferInteraction(controller)) {
             stage('interaction_deferred');
-          } else if (!controller.signal.aborted && name !== 'error' && name !== 'cancelled')
+          } else if (
+            !controller.signal.aborted &&
+            name !== 'error' &&
+            name !== 'cancelled' &&
+            name !== 'token_received'
+          )
             stage(name);
         },
       });
       if (controller.signal.aborted) throw cancelled();
       if (!token) throw new TurnstileError('Turnstile returned no token', 'unknown');
       device = { outcome: 'passed', token };
+      terminalStage = 'token_received';
     } catch (error) {
       const aborted = controller.signal.aborted;
       if (!aborted) {
         details.reason = error instanceof TurnstileError ? error.reason : 'unknown';
         details.errorCode = error instanceof TurnstileError ? error.code : undefined;
       }
-      stage(aborted ? 'cancelled' : 'error');
+      terminalStage = aborted ? 'cancelled' : 'error';
       device = {
         outcome: isTurnstileChallengeFailure(error) ? 'failed' : 'unavailable',
         token: undefined,
@@ -285,8 +309,15 @@ export class ReportTurnstileSession {
     }
     const end = performance.now();
     details.scriptDurationMs = elapsed(start, ready ?? end);
-    if (renderStarted !== undefined) details.widgetDurationMs = elapsed(renderStarted, end);
-    if (hiddenSince !== undefined) details.hiddenMs += elapsed(hiddenSince, end);
+    details.hiddenMs = hiddenAt(end);
+    if (renderStarted !== undefined) {
+      details.widgetDurationMs = elapsed(renderStarted, end);
+      details.widgetForegroundMs = Math.max(
+        0,
+        details.widgetDurationMs - (details.hiddenMs - hiddenAtRender),
+      );
+    }
+    stage(terminalStage, end, details);
     return { device, details, finishedAt: Date.now() };
   }
 }

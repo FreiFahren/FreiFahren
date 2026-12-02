@@ -70,9 +70,12 @@ describe('Turnstile token acquisition', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('records a trusted challenge frame message once without resolving or extending the check', async () => {
+  it('observes repeated trusted messages from a new challenge frame without resolving or extending the check', async () => {
     const listeners = new Set<(event: Partial<MessageEvent>) => void>();
+    const previousChild = { parent: window } as Window;
     Object.assign(window, {
+      0: previousChild,
+      length: 1,
       addEventListener: (type: string, listener: (event: Partial<MessageEvent>) => void) => {
         if (type === 'message') listeners.add(listener);
       },
@@ -90,12 +93,13 @@ describe('Turnstile token acquisition', () => {
     const child = { parent: window } as Window;
     const origin = 'https://challenges.cloudflare.com';
     send('https://example.org', true, child);
+    send(origin, true, previousChild);
     send(origin, false, child);
     send(origin, true, { parent: child } as Window);
     expect(stages).not.toContain('page_challenge_frame_message');
     send(origin, true, child);
     send(origin, true, child);
-    expect(stages.filter((stage) => stage === 'page_challenge_frame_message')).toHaveLength(1);
+    expect(stages.filter((stage) => stage === 'page_challenge_frame_message')).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1);
     expect(await result).toMatchObject({ reason: 'token_timeout' });
   });

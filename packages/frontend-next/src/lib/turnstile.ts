@@ -198,10 +198,12 @@ function observeChallengeFrame(onStage: (stage: TurnstileStage) => void) {
     listeners.abort();
   };
   try {
+    // Exclude child frames that already existed before this widget rendered.
+    const existingChildren = new Set(Array.from({ length: window.length }, (_, i) => window[i]));
     const onMessage = (event: MessageEvent) => {
       if (!event.isTrusted || event.origin !== origin || !event.source) return;
-      if ((event.source as Window).parent !== window) return;
-      window.removeEventListener('message', onMessage);
+      const child = event.source as Window;
+      if (child.parent !== window || existingChildren.has(child)) return;
       emitStage(onStage, 'page_challenge_frame_message');
     };
     const onViolation = (event: SecurityPolicyViolationEvent) => {
