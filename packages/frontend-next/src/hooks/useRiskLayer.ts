@@ -1,3 +1,4 @@
+import type { MapLineFilterGroup } from '@freifahren/cities';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { setSuperProperties, track } from '@/lib/analytics';
@@ -18,6 +19,8 @@ function readInitial(): Layer {
 }
 
 let layer = readInitial();
+// visibility resets on reload; persist per city if it becomes a saved preference.
+let hiddenGroups: ReadonlySet<MapLineFilterGroup> = new Set();
 const listeners = new Set<() => void>();
 
 function setLayer(next: Layer) {
@@ -32,6 +35,18 @@ function setLayer(next: Layer) {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+export function useHiddenLineGroups() {
+  return useSyncExternalStore(subscribe, () => hiddenGroups);
+}
+
+export function setLineGroupVisible(group: MapLineFilterGroup, visible: boolean) {
+  const next = new Set(hiddenGroups);
+  if (visible) next.delete(group);
+  else next.add(group);
+  hiddenGroups = next;
+  for (const listener of listeners) listener();
 }
 
 export function useRiskLayer(): { visible: boolean; toggle: () => void } {
