@@ -72,7 +72,7 @@ describe('GET /v0/risk response shape', () => {
         expect(Array.isArray(body.segments_risk)).toBe(false)
     })
 
-    it('returns empty segments_risk when there are no recent reports', async () => {
+    it('returns empty segments_risk when there are no reports to score', async () => {
         const response = await getRisk()
 
         expect(response.status).toBe(200)
@@ -151,23 +151,19 @@ describe('GET /v0/risk timeframe filtering', () => {
         await db.delete(reports)
     })
 
-    it('ignores reports older than 1 hour', async () => {
-        const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000)
+    it('scores reports older than 1 hour as predictions when they fill a gap', async () => {
+        const now = DateTime.utc(2024, 1, 15, 12)
+        try {
+            await sendReportAtFor(now.minus({ hours: 2 }).toJSDate(), testStationId, testLineId, routeApp)
+            setSystemTime(now.toJSDate())
 
-        await db.insert(reports).values({
-            stationId: testStationId,
-            lineId: testLineId,
-            directionId: null,
-            timestamp: twoHoursAgo,
-            source: 'web_app',
-        })
-
-        const response = await getRisk()
-
-        expect(response.status).toBe(200)
-
-        const body = (await response.json()) as RiskResponse
-        expect(Object.keys(body.segments_risk).length).toBe(0)
+            const body = await readRisk()
+            const entries = Object.values(body.segments_risk)
+            expect(entries.length).toBeGreaterThan(0)
+            expect(entries.every(({ color }) => color === YELLOW)).toBe(true)
+        } finally {
+            setSystemTime()
+        }
     })
 
     it('includes reports from within the last hour', async () => {
@@ -226,7 +222,7 @@ describe('GET /v0/risk timeframe filtering', () => {
 /*
  * Risk spreads a report's weight several segments along its line, so a report the map has already
  * stopped showing used to keep painting colour across a stretch of line with no marker anywhere on
- * it. Risk now reads the same live set the map draws, so an expired report contributes nothing.
+ * it. Risk uses the live reports the map draws as sightings.
  */
 describe('GET /v0/risk expiry', () => {
     let chainLineId: string
@@ -255,34 +251,23 @@ describe('GET /v0/risk expiry', () => {
     })
 
     afterEach(async () => {
+        setSystemTime()
         await db.delete(reports)
     })
 
-    it('an expired report adds no risk on top of the live one that superseded it', async () => {
-        const now = Date.now()
-        const supersededReport = {
-            stationId: earlyStationId,
-            lineId: chainLineId,
-            directionId: null,
-            // 10min before the later report, inside the 15min travel budget, so it is superseded and
-            // expires 3min after being overtaken — 7min ago.
-            timestamp: new Date(now - 20 * 60 * 1000),
-            source: 'web_app' as const,
-        }
-        const liveReport = {
-            stationId: laterStationId,
-            lineId: chainLineId,
-            directionId: null,
-            timestamp: new Date(now - 10 * 60 * 1000),
-            source: 'web_app' as const,
-        }
-
-        await db.insert(reports).values([supersededReport, liveReport])
-        const withBoth = (await (await getRisk()).json()) as RiskResponse
+    it('drops the superseded report once the live report fills the overnight quota', async () => {
+        const now = DateTime.utc(2024, 1, 15, 2)
+        const liveTime = now.minus({ minutes: 10 }).toJSDate()
+        // The later report overtakes the earlier one within the travel budget.
+        await sendReportAtFor(now.minus({ minutes: 20 }).toJSDate(), earlyStationId, chainLineId, routeApp)
+        await sendReportAtFor(liveTime, laterStationId, chainLineId, routeApp)
+        setSystemTime(now.toJSDate())
+        const withBoth = await readRisk()
 
         await db.delete(reports)
-        await db.insert(reports).values([liveReport])
-        const withLiveOnly = (await (await getRisk()).json()) as RiskResponse
+        await sendReportAtFor(liveTime, laterStationId, chainLineId, routeApp)
+        setSystemTime(now.toJSDate())
+        const withLiveOnly = await readRisk()
 
         expect(Object.keys(withLiveOnly.segments_risk).length).toBeGreaterThan(0)
         expect(withBoth.segments_risk).toEqual(withLiveOnly.segments_risk)
@@ -703,22 +688,18 @@ describe('GET /v0/risk overlapping segments', () => {
 
 const YELLOW = VALID_COLORS[1]
 
-type HistoricalRiskResponse = {
-    segments_risk: Record<string, { color: string; risk: number; historical?: boolean }>
-}
-
 const pairKey = (from: string, to: string) => (from < to ? `${from}\0${to}` : `${to}\0${from}`)
 
 const sendReportAt = (timestamp: Date, stationId: string, lineId: string) =>
     sendReportAtFor(timestamp, stationId, lineId, routeApp)
 
-const readRisk = async (search = ''): Promise<HistoricalRiskResponse> => {
+const readRisk = async (search = ''): Promise<RiskResponse> => {
     const response = await getRisk(search)
     expect(response.status).toBe(200)
-    return (await response.json()) as HistoricalRiskResponse
+    return (await response.json()) as RiskResponse
 }
 
-describe('GET /v0/risk historical', () => {
+describe('GET /v0/risk predictions', () => {
     let longestLineId: string
     let longestStationIds: string[]
     let interchange: { stationId: string; lineA: string; lineB: string; segmentA: string; segmentB: string }
@@ -800,20 +781,7 @@ describe('GET /v0/risk historical', () => {
         await db.delete(reports)
     })
 
-    it('keeps the response unchanged when historical is omitted', async () => {
-        await sendReportRequest({ stationId: longestStationIds[0], lineId: longestLineId, source: 'web_app' }, routeApp)
-
-        const plain = await readRisk()
-        const withHistorical = await readRisk('?historical=1')
-
-        expect(Object.keys(plain.segments_risk).length).toBeGreaterThan(0)
-        expect(withHistorical.segments_risk).toEqual(plain.segments_risk)
-        for (const data of Object.values(plain.segments_risk)) {
-            expect(data).not.toHaveProperty('historical')
-        }
-    })
-
-    it('flags historical segments on the most reported line in yellow', async () => {
+    it('includes weighted predictions on the most reported line in the standard response', async () => {
         const now = DateTime.fromISO('2024-01-15T12:00:00.000Z', { zone: 'utc' })
         const old = now.minus({ days: 3 })
         const { stationId, lineA, lineB } = interchange
@@ -825,17 +793,16 @@ describe('GET /v0/risk historical', () => {
         setSystemTime(now.toJSDate())
         Settings.now = () => now.toMillis()
 
-        const plain = await readRisk()
-        const body = await readRisk('?historical=1')
+        const body = await readRisk()
+        expect(await readRisk('?historical=1')).toEqual(body)
         const { segmentA, segmentB } = interchange
 
-        expect(plain.segments_risk).toEqual({})
-        expect(body.segments_risk[segmentA]).toMatchObject({ historical: true, color: YELLOW })
+        expect(body.segments_risk[segmentA]?.color).toBe(YELLOW)
         expect(body.segments_risk[segmentB]).toBeUndefined()
         for (const data of Object.values(body.segments_risk)) {
-            expect(data.historical).toBe(true)
             expect(data.risk).toBeGreaterThan(0.2)
-            expect(data.color).toBe(YELLOW)
+            expect(data.risk).toBeLessThan(0.4)
+            expect(data).toEqual({ risk: data.risk, color: YELLOW })
         }
     })
 
@@ -851,43 +818,30 @@ describe('GET /v0/risk historical', () => {
         setSystemTime(now.toJSDate())
         Settings.now = () => now.toMillis()
 
-        const body = await readRisk('?historical=1')
+        const body = await readRisk()
 
-        expect(body.segments_risk[segmentA]).toMatchObject({ historical: true, color: YELLOW })
-        expect(body.segments_risk[segmentB]).toMatchObject({ historical: true, color: YELLOW })
+        expect(body.segments_risk[segmentA]?.color).toBe(YELLOW)
+        expect(body.segments_risk[segmentB]?.color).toBe(YELLOW)
     })
 
-    it('lets live risk override historical risk', async () => {
+    it('adds predictions to the live score on the same segment', async () => {
         const now = DateTime.fromISO('2024-01-15T12:00:00.000Z', { zone: 'utc' })
         const old = now.minus({ days: 3 })
         const liveStation = longestStationIds[0]!
         const nearStation = longestStationIds[2]!
-        const farStation = longestStationIds[longestStationIds.length - 1]!
-
-        for (let offset = 0; offset < 3; offset++) {
-            await sendReportAt(old.minus({ minutes: offset }).toJSDate(), nearStation, longestLineId)
-        }
-        for (let offset = 0; offset < 2; offset++) {
-            await sendReportAt(old.minus({ hours: 1, minutes: offset }).toJSDate(), farStation, longestLineId)
-        }
-        await sendReportAt(now.minus({ minutes: 5 }).toJSDate(), liveStation, longestLineId)
+        await sendReportAt(now.minus({ minutes: 35 }).toJSDate(), liveStation, longestLineId)
         setSystemTime(now.toJSDate())
         Settings.now = () => now.toMillis()
+        const live = await readRisk()
 
-        const plain = await readRisk()
-        const withHistorical = await readRisk('?historical=1')
+        await sendReportAt(old.toJSDate(), nearStation, longestLineId)
+        setSystemTime(now.toJSDate())
+        const combined = await readRisk()
 
-        expect(Object.keys(plain.segments_risk).length).toBeGreaterThan(0)
-        for (const [sid, data] of Object.entries(plain.segments_risk)) {
-            expect(data).not.toHaveProperty('historical')
-            expect(withHistorical.segments_risk[sid]).toEqual(data)
-        }
-
-        const historicalEntries = Object.values(withHistorical.segments_risk).filter((data) => data.historical === true)
-        expect(historicalEntries.length).toBeGreaterThan(0)
-        for (const data of historicalEntries) {
-            expect(data.risk).toBeGreaterThan(0.2)
-            expect(data.color).toBe(YELLOW)
-        }
+        expect(
+            Object.entries(live.segments_risk).some(
+                ([sid, { risk }]) => (combined.segments_risk[sid]?.risk ?? 0) > risk
+            )
+        ).toBe(true)
     })
 })

@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { RISK_COLORS } from '@/api/risk';
 import { Button } from '@freifahren/ui/button';
 import { useRiskLayer } from '@/hooks/useRiskLayer';
-import { FEATURE_FLAGS, useFeatureFlag } from '@/lib/feature-flags';
 import { selectionTap } from '@/lib/haptics';
 
 import { NAMESPACE } from './LayerToggleButton.i18n';
@@ -14,7 +13,6 @@ const RISK_SCALE = [RISK_COLORS.clear, RISK_COLORS.moderate, RISK_COLORS.high, R
 export function LayerToggleButton() {
   const { t } = useTranslation(NAMESPACE);
   const { visible, toggle } = useRiskLayer();
-  const historical = useFeatureFlag(FEATURE_FLAGS.historicalRisk);
 
   return (
     <div className="top-safe-14 pointer-events-none fixed right-0 z-20 flex flex-col items-end gap-1.5 p-3 sm:top-0">
@@ -45,11 +43,7 @@ export function LayerToggleButton() {
        * the network's own colours.
        */}
       {visible && (
-        <div
-          className={`bg-card text-card-foreground pointer-events-none rounded-lg p-1.5 shadow-[0_6px_16px_rgba(0,0,0,0.28)] ${
-            historical ? 'w-max max-w-56' : 'w-[4.5rem]'
-          }`}
-        >
+        <div className="bg-card text-card-foreground pointer-events-none w-[4.5rem] rounded-lg p-1.5 shadow-[0_6px_16px_rgba(0,0,0,0.28)]">
           <div className="flex overflow-hidden rounded-full">
             {RISK_SCALE.map((color) => (
               <span key={color} className="h-1.5 flex-1" style={{ backgroundColor: color }} />
@@ -59,11 +53,6 @@ export function LayerToggleButton() {
             <span>{t('riskLow')}</span>
             <span>{t('riskHigh')}</span>
           </div>
-          {historical && (
-            <p className="text-muted-foreground mt-1.5 text-[10px] leading-snug">
-              {t('historicalRisk')}
-            </p>
-          )}
         </div>
       )}
     </div>

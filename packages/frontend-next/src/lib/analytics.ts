@@ -68,9 +68,6 @@ type AnalyticsEvents = {
   screenshot_taken: Record<string, never>;
   map_centered_on_user: Record<string, never>;
   risk_layer_toggled: { to: SuperProperties['map_layer'] };
-  // Lists the lines newly painted as historical risk; each line is sent at most once per hour.
-  // Joined with `report_submitted` on line and hour to see how often a real report follows.
-  historical_risk_shown: { line_ids: string[] };
   contribute_modal_opened: { source: ContributeSource };
   contribute_method_viewed: { method: 'stripe' | 'bank_transfer' };
   contribute_stripe_clicked: { source: ContributeSource };

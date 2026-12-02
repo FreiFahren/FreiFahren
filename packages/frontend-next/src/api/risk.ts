@@ -1,6 +1,6 @@
 import { fetchJson } from './client';
 
-export type SegmentRisk = { risk: number; historical?: boolean };
+export type SegmentRisk = { risk: number };
 export type RiskData = { segments_risk: Record<string, SegmentRisk> };
 
 export const RISK_COLORS = {
@@ -21,10 +21,10 @@ export const riskLevel = (risk: number): RiskLevel => {
 
 export const riskColor = (risk: number | undefined): string => RISK_COLORS[riskLevel(risk ?? 0)];
 
-export const riskQueryOptions = (historical = false) =>
+export const riskQueryOptions = () =>
   ({
-    queryKey: historical ? (['risk', 'historical'] as const) : (['risk'] as const),
-    queryFn: () => fetchJson<RiskData>(historical ? '/v0/risk?historical=1' : '/v0/risk'),
+    queryKey: ['risk'],
+    queryFn: () => fetchJson<RiskData>('/v0/risk'),
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
     // PWA cold-start freshness is handled once by invalidating on cache restore (see `main.tsx`);

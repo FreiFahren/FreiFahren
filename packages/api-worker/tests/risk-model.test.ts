@@ -53,6 +53,25 @@ const freshReportAt = (stationId: string, now: Date): RiskModelReport => ({
     lines: [lineId],
     directionId: null,
     timestamp: now,
+    weight: 1,
+})
+
+it('keeps the stronger risk when a prediction also colors the shared track', () => {
+    const now = new Date('2026-01-01T12:00:00Z')
+    const segments = [
+        { sid: 'a', lineId: 'live-line', fromStationId: 'first', toStationId: 'second' },
+        { sid: 'b', lineId: 'predicted-line', fromStationId: 'second', toStationId: 'first' },
+    ]
+    const live = { ...freshReportAt('first', now), lines: ['live-line'] }
+    const prediction = { ...live, lines: ['predicted-line'], weight: 0.35 }
+
+    const liveOnly = predictSegmentRisk(segments, [live], now)
+    const predictedOnly = predictSegmentRisk(segments, [prediction], now)
+    const combined = predictSegmentRisk(segments, [live, prediction], now)
+
+    expect(predictedOnly.b?.risk).toBeGreaterThan(0.2)
+    expect(combined).toEqual(liveOnly)
+    expect(combined.a).toEqual(combined.b)
 })
 
 describe('predictSegmentRisk circular lines', () => {

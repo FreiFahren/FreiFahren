@@ -11,7 +11,6 @@ export const getRisk = defineRoute<Env>()({
         return c.json(
             await riskService.getRisk({
                 viewer: await resolveViewer(c),
-                historical: c.req.query('historical') === '1',
                 timezone: c.get('city').timezone,
             })
         )

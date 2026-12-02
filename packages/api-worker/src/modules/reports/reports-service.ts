@@ -318,10 +318,8 @@ export class ReportsService {
     /**
      * Only the reports that are live right now — the set the map is showing.
      *
-     * The risk model reads through here rather than through `getRealReports` so that risk and
-     * markers cannot disagree: a report that has expired off the map paints no risk, which is what
-     * makes "a coloured line with no marker on it" impossible by construction rather than by two
-     * decay models happening to agree.
+     * The risk model reads through here so an expired report stops contributing as a live
+     * sighting at the same time its marker disappears.
      */
     async getLiveReports({
         from,

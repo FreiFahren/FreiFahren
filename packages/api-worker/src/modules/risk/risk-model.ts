@@ -1,12 +1,11 @@
 /**
  * For each report, three risk components (direct, bidirect, line) are
- * computed as base_risk × temporal decay (logistic in report age), then
+ * computed as base_risk × report weight × temporal decay (logistic in report age), then
  * spread along the report's lines with a spatial decay (beta-binomial in
  * segment distance; on circular lines the distance wraps around the ring).
  * Components accumulate additively across reports
  * (capped at 1.0), are summed into a final risk per segment (capped at
- * 1.0), mapped to a color, and finally propagated to overlapping segments
- * (segments sharing the same unordered station pair).
+ * 1.0). Overlapping segments share the highest score for their station pair.
  */
 
 export type RiskModelSegment = {
@@ -21,6 +20,7 @@ export type RiskModelReport = {
     lines: string[]
     directionId: string | null
     timestamp: Date
+    weight: number
 }
 
 export type SegmentRisk = { color: string; risk: number }
@@ -32,7 +32,7 @@ const COLORS = {
     darkRed: '#A92725',
 } as const
 
-export const riskToColor = (risk: number): string => {
+const riskToColor = (risk: number): string => {
     if (risk <= 0.2) return COLORS.green
     if (risk <= 0.5) return COLORS.yellow
     if (risk <= 0.9) return COLORS.red
@@ -209,9 +209,7 @@ const sortedPairKey = (a: string, b: string): string => (a < b ? `${a}\u0000${b}
 /**
  * Predicts risk levels for transit segments based on inspector reports.
  * Returns only segments with non-green risk, with the risk value rounded to
- * 3 decimal places. Insertion order of the result follows the segments
- * input order, which also determines which value wins when overlapping
- * segments propagate their risk onto each other.
+ * 3 decimal places.
  */
 export const predictSegmentRisk = (
     segments: RiskModelSegment[],
@@ -241,9 +239,9 @@ export const predictSegmentRisk = (
     for (const report of reports) {
         const timeDiffSeconds = (now.getTime() - report.timestamp.getTime()) / 1000
 
-        const reportDirectRisk = directRisk(report, timeDiffSeconds)
-        const reportBidirectRisk = bidirectRisk(report, timeDiffSeconds)
-        const reportLineRisk = lineRisk(report, timeDiffSeconds)
+        const reportDirectRisk = directRisk(report, timeDiffSeconds) * report.weight
+        const reportBidirectRisk = bidirectRisk(report, timeDiffSeconds) * report.weight
+        const reportLineRisk = lineRisk(report, timeDiffSeconds) * report.weight
 
         for (const lineId of new Set(report.lines)) {
             const lineIndex = lineIndexes.get(lineId)
@@ -278,27 +276,23 @@ export const predictSegmentRisk = (
         }
     }
 
-    // Combine components and keep only non-green segments
-    const segmentColors = new Map<string, SegmentRisk>()
-    for (const [sid, risks] of segmentRisks) {
+    const scoresByStationPair = new Map<string, number>()
+    for (const segment of segments) {
+        const risks = segmentRisks.get(segment.sid)!
         const totalRisk = Math.min(1, risks.direct + risks.bidirect + risks.line)
-        const color = riskToColor(totalRisk)
-        if (color !== COLORS.green) {
-            segmentColors.set(sid, { color, risk: Math.round(totalRisk * 1000) / 1000 })
+        if (totalRisk > 0.2) {
+            const pairKey = sortedPairKey(segment.fromStationId, segment.toStationId)
+            scoresByStationPair.set(pairKey, Math.max(scoresByStationPair.get(pairKey) ?? 0, totalRisk))
         }
     }
 
-    // Propagate risk to overlapping segments (same unordered station pair).
-    // Iterates a snapshot so propagated entries don't propagate again.
-    const sidToSegment = new Map(segments.map((segment) => [segment.sid, segment]))
-    for (const [sid, data] of [...segmentColors]) {
-        const segment = sidToSegment.get(sid)
-        if (!segment) continue
-        const pairKey = sortedPairKey(segment.fromStationId, segment.toStationId)
-        for (const overlappingSid of segmentsByStationPair.get(pairKey) ?? []) {
-            segmentColors.set(overlappingSid, data)
+    const segmentColors: Record<string, SegmentRisk> = {}
+    for (const [pairKey, risk] of scoresByStationPair) {
+        const entry = { color: riskToColor(risk), risk: Math.round(risk * 1000) / 1000 }
+        for (const sid of segmentsByStationPair.get(pairKey) ?? []) {
+            segmentColors[sid] = entry
         }
     }
 
-    return Object.fromEntries(segmentColors)
+    return segmentColors
 }
