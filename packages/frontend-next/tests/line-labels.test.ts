@@ -54,6 +54,8 @@ describe('map line groups', () => {
   it.each<[CitySlug, string, RouteType, MapLineFilterGroup]>([
     ['stuttgart', 'U1', 'light_rail', 'stadtbahn'],
     ['stuttgart', 'S1', 'light_rail', 's_bahn'],
+    ['stuttgart', '10', 'bus', 'bus'],
+    ['leipzig', '10', 'tram', 'tram'],
     ['hannover', '5', 'tram', 'stadtbahn'],
     ['hannover', '5', 'light_rail', 'stadtbahn'],
     ['hannover', 'S5', 'light_rail', 's_bahn'],
@@ -82,6 +84,25 @@ describe('map line groups', () => {
       's_bahn',
       'stadtbahn',
     ]);
+  });
+
+  it('lets Stuttgart riders filter the rack railway independently of trams', () => {
+    const rack = line('10', '#000000', ['a', 'b'], 'tram');
+    const tram = line('21', '#000000', ['b', 'c'], 'tram');
+    const overrides = STUTTGART.map.lineFilterOverrides;
+    expect(availableLineGroups([rack], overrides)).toEqual(['rack_railway']);
+    const lines = [rack, tram];
+    expect(availableLineGroups(lines, overrides)).toEqual(['rack_railway', 'tram']);
+    for (const [hidden, remaining] of [
+      ['tram', rack],
+      ['rack_railway', tram],
+    ] as const) {
+      const visible = filterLineVisibility(segmentsFor(lines), lines, new Set([hidden]), overrides);
+      expect(visible).toEqual({
+        lines: [remaining],
+        segments: segmentsFor([remaining]),
+      });
+    }
   });
 
   it.each([true, false])(

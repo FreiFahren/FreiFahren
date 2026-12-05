@@ -9,6 +9,7 @@ const GROUP_ORDER: readonly MapLineFilterGroup[] = [
   'subway',
   's_bahn',
   'stadtbahn',
+  'rack_railway',
   'tram',
   'bus',
   'train',

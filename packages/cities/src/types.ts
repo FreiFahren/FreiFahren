@@ -154,7 +154,7 @@ export interface CityTiles {
     clipToMapBounds?: boolean
 }
 
-export type MapLineFilterGroup = 'subway' | 's_bahn' | 'stadtbahn' | 'tram' | 'bus' | 'train'
+export type MapLineFilterGroup = 'subway' | 's_bahn' | 'stadtbahn' | 'rack_railway' | 'tram' | 'bus' | 'train'
 
 /** Map defaults for the city's basemap. */
 export interface CityMap {
