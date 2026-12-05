@@ -33,7 +33,8 @@ const refresh = async () => {
     // Registry-backed SEED_CONFIG at import time (see ./config).
     process.env.SEED_CITY = city
 
-    const { fetchLineRefs, fetchRouteGeometryElements, fetchStationElements } = await import('./stations/overpass')
+    const { assertGeometryRelationsPresent, fetchLineRefs, fetchRouteGeometryElements, fetchStationElements } =
+        await import('./stations/overpass')
 
     const writeSnapshot = async (kind: OsmSnapshotKind, raw: unknown) => {
         const fileUrl = new URL(`./snapshots/${city}/${kind}.json`, import.meta.url)
@@ -51,6 +52,7 @@ const refresh = async () => {
         `[seed:refresh] Geometry snapshot includes ${countRouteRelations(routeGeometryElements)} route relations.`
     )
 
+    assertGeometryRelationsPresent(stationElements, routeGeometryElements)
     await writeSnapshot('stations', stationElements)
     console.log(`[seed:refresh] Wrote 'stations' snapshot (${stationElements.length} elements)`)
 

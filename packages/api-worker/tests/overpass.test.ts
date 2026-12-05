@@ -2,16 +2,17 @@ import { LEIPZIG, isExcludedLineRef } from '@freifahren/cities'
 import { describe, expect, it } from 'vitest'
 
 import {
+    assertGeometryRelationsPresent,
     buildRefRegex,
     findMissingRouteRefs,
     inheritRouteMasterTags,
     type OsmElement,
 } from '../src/db/seed/stations/overpass'
 
-const routeRelation = (id: number, ref: string): OsmElement => ({
+const routeRelation = (id: number, ref: string, route = 'light_rail'): OsmElement => ({
     type: 'relation',
     id,
-    tags: { type: 'route', route: 'light_rail', ref },
+    tags: { type: 'route', route, ref },
     members: [],
 })
 
@@ -57,6 +58,16 @@ describe('findMissingRouteRefs', () => {
             members: [],
         }
         expect(findMissingRouteRefs(['S15'], [stopArea])).toEqual(['S15'])
+    })
+})
+
+describe('assertGeometryRelationsPresent', () => {
+    it('requires the same route relation in both snapshots, not just another route with its ref', () => {
+        const tram = routeRelation(1, '2', 'tram')
+        const bus = routeRelation(2, '2', 'bus')
+        const stations = [tram, bus]
+        expect(() => assertGeometryRelationsPresent(stations, [routeRelation(3, '2', 'tram'), bus])).toThrow()
+        expect(() => assertGeometryRelationsPresent(stations, [bus, tram])).not.toThrow()
     })
 })
 

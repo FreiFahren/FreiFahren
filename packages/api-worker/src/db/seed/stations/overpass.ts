@@ -323,6 +323,18 @@ export const findMissingRouteRefs = (expectedRefs: readonly string[], elements: 
     return expectedRefs.filter((ref) => !present.has(ref))
 }
 
+// Stations and geometry are fetched separately. A route can be replaced in OSM between
+// requests: its ref still passes both batch checks, but segments join on the relation id.
+export const assertGeometryRelationsPresent = (stationElements: OsmElement[], geometryElements: OsmElement[]): void => {
+    const routeIds = (elements: OsmElement[]) =>
+        elements.filter((el) => el.type === 'relation' && el.tags?.type === 'route').map((el) => el.id)
+    const geometryIds = new Set(routeIds(geometryElements))
+    const missing = routeIds(stationElements).filter((id) => !geometryIds.has(id))
+    if (missing.length > 0) {
+        throw new Error(`[seed:refresh] Missing geometry relations (${missing.join(', ')}); re-run the refresh.`)
+    }
+}
+
 const fetchInBatches = async (
     label: string,
     refs: readonly string[],

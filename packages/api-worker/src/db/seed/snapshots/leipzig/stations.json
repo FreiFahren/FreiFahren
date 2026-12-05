@@ -57768,6 +57768,38 @@
     }
   },
   {
+    "type": "node",
+    "id": 14099465921,
+    "lat": 51.3219057,
+    "lon": 12.4004992,
+    "tags": {
+      "description": "neue Haltestelle ab 17.08.2026",
+      "name": "Curiestraße",
+      "network": "Mitteldeutscher Verkehrsverbund",
+      "operator": "Leipziger Verkehrsbetriebe",
+      "public_transport": "stop_position",
+      "railway": "tram_stop",
+      "tactile_paving": "no",
+      "tram": "yes"
+    }
+  },
+  {
+    "type": "node",
+    "id": 14099465922,
+    "lat": 51.3219297,
+    "lon": 12.4005072,
+    "tags": {
+      "description": "neue Haltestelle ab 17.08.2026",
+      "name": "Curiestraße",
+      "network": "Mitteldeutscher Verkehrsverbund",
+      "operator": "Leipziger Verkehrsbetriebe",
+      "public_transport": "stop_position",
+      "railway": "tram_stop",
+      "tactile_paving": "no",
+      "tram": "yes"
+    }
+  },
+  {
     "type": "relation",
     "id": 58814,
     "members": [
@@ -69788,6 +69820,11 @@
       },
       {
         "type": "node",
+        "ref": 14099465922,
+        "role": "stop"
+      },
+      {
+        "type": "node",
         "ref": 4186557808,
         "role": "stop"
       },
@@ -69893,7 +69930,7 @@
       },
       {
         "type": "way",
-        "ref": 1073666898,
+        "ref": 1532754652,
         "role": "platform"
       },
       {
@@ -69903,17 +69940,17 @@
       },
       {
         "type": "way",
-        "ref": 1073666896,
+        "ref": 1532732048,
         "role": "platform"
       },
       {
         "type": "node",
-        "ref": 2047739458,
+        "ref": 13968085117,
         "role": "stop"
       },
       {
         "type": "way",
-        "ref": 330636500,
+        "ref": 1532691325,
         "role": "platform"
       },
       {
@@ -70034,6 +70071,11 @@
       {
         "type": "way",
         "ref": 23007645,
+        "role": ""
+      },
+      {
+        "type": "way",
+        "ref": 1518460267,
         "role": ""
       },
       {
@@ -70385,12 +70427,12 @@
       },
       {
         "type": "node",
-        "ref": 2047739516,
+        "ref": 13968087498,
         "role": "stop"
       },
       {
         "type": "way",
-        "ref": 330636502,
+        "ref": 1532692588,
         "role": "platform"
       },
       {
@@ -70400,7 +70442,7 @@
       },
       {
         "type": "way",
-        "ref": 1073666897,
+        "ref": 1532733391,
         "role": "platform"
       },
       {
@@ -70410,7 +70452,7 @@
       },
       {
         "type": "way",
-        "ref": 1073666899,
+        "ref": 1532754651,
         "role": "platform"
       },
       {
@@ -70512,6 +70554,11 @@
         "type": "way",
         "ref": 1104932928,
         "role": "platform"
+      },
+      {
+        "type": "node",
+        "ref": 14099465921,
+        "role": "stop"
       },
       {
         "type": "node",
@@ -70766,6 +70813,11 @@
       {
         "type": "way",
         "ref": 1316127137,
+        "role": ""
+      },
+      {
+        "type": "way",
+        "ref": 1518460264,
         "role": ""
       },
       {
@@ -80515,7 +80567,7 @@
   },
   {
     "type": "relation",
-    "id": 19734910,
+    "id": 21236393,
     "members": [
       {
         "type": "node",
@@ -80604,12 +80656,12 @@
       },
       {
         "type": "node",
-        "ref": 2047739516,
+        "ref": 13968087498,
         "role": "stop"
       },
       {
         "type": "way",
-        "ref": 330636502,
+        "ref": 1532692588,
         "role": "platform"
       },
       {
@@ -80619,7 +80671,7 @@
       },
       {
         "type": "way",
-        "ref": 1073666897,
+        "ref": 1532733391,
         "role": "platform"
       },
       {
@@ -80629,7 +80681,7 @@
       },
       {
         "type": "way",
-        "ref": 1073666899,
+        "ref": 1532754651,
         "role": "platform"
       },
       {
@@ -80731,6 +80783,11 @@
         "type": "way",
         "ref": 1104932928,
         "role": "platform"
+      },
+      {
+        "type": "node",
+        "ref": 14099465921,
+        "role": "stop"
       },
       {
         "type": "node",
@@ -81059,6 +81116,11 @@
       },
       {
         "type": "way",
+        "ref": 1518460264,
+        "role": ""
+      },
+      {
+        "type": "way",
         "ref": 196303974,
         "role": ""
       },
@@ -81163,7 +81225,7 @@
   },
   {
     "type": "relation",
-    "id": 19734911,
+    "id": 21236395,
     "members": [
       {
         "type": "node",
@@ -81254,6 +81316,11 @@
         "type": "way",
         "ref": 196320137,
         "role": "platform"
+      },
+      {
+        "type": "node",
+        "ref": 14099465922,
+        "role": "stop"
       },
       {
         "type": "node",
@@ -81362,7 +81429,7 @@
       },
       {
         "type": "way",
-        "ref": 1073666898,
+        "ref": 1532754652,
         "role": "platform"
       },
       {
@@ -81372,17 +81439,17 @@
       },
       {
         "type": "way",
-        "ref": 1073666896,
+        "ref": 1532732048,
         "role": "platform"
       },
       {
         "type": "node",
-        "ref": 2047739458,
+        "ref": 13968085117,
         "role": "stop"
       },
       {
         "type": "way",
-        "ref": 330636500,
+        "ref": 1532691325,
         "role": "platform"
       },
       {
@@ -81528,6 +81595,11 @@
       {
         "type": "way",
         "ref": 23007645,
+        "role": ""
+      },
+      {
+        "type": "way",
+        "ref": 1518460267,
         "role": ""
       },
       {
