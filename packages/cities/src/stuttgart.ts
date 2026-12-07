@@ -68,6 +68,10 @@ export const STUTTGART: CityConfig = {
         // Schorndorf and Bietigheim.
         bounds: [8.8, 48.55, 9.6, 49.0],
         styleUrl: 'https://tiles.freifahren.org/styles/stuttgart.json',
+        lineFilterOverrides: [
+            { type: 'light_rail', refPattern: /^U\d+$/, group: 'stadtbahn' },
+            { type: 'tram', refPattern: /^10$/, group: 'rack_railway' },
+        ],
     },
     tiles: {
         osmUrl: 'https://download.geofabrik.de/europe/germany/baden-wuerttemberg/stuttgart-regbez-latest.osm.pbf',

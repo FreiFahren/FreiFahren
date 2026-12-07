@@ -3,12 +3,17 @@ import type { Map as MapLibreMap, SymbolLayerSpecification } from 'maplibre-gl';
 import { useEffect } from 'react';
 import { Layer, Source, useMap } from 'react-map-gl/maplibre';
 
-import { compareLineOrder, useLines, useSegments } from '@/api/transit';
+import { compareLineOrder } from '@/api/transit';
 
 import { REPORTS_CIRCLE_LAYER_ID } from '../../hooks/useReportsLayer';
 
 import { buildLineLabels } from './line-labels';
-import { SECONDARY_LABEL_MIN_ZOOM, secondaryTypesOf, TRUNK_LABEL_MIN_ZOOM } from './line-style';
+import {
+  SECONDARY_LABEL_MIN_ZOOM,
+  secondaryTypesOf,
+  TRUNK_LABEL_MIN_ZOOM,
+  useMapLineVisibility,
+} from './line-style';
 import { LABEL_FONT_BOLD, useLocalGlyphs } from './use-local-glyphs';
 
 const BADGE_IMAGE_PREFIX = 'line-badge-';
@@ -111,17 +116,16 @@ function useBadgeImages() {
 
 export function LineLabelsLayer() {
   const { current: mapRef } = useMap();
-  const { data: segments } = useSegments();
-  const { data: lines } = useLines();
+  const { allLines, visible } = useMapLineVisibility();
   const glyphsReady = useLocalGlyphs();
   useBadgeImages();
 
-  if (!mapRef || !segments || !lines || !glyphsReady) return null;
+  if (!mapRef || !allLines || !visible || !glyphsReady) return null;
 
   const labels = buildLineLabels(
-    segments,
-    [...lines].sort(compareLineOrder),
-    secondaryTypesOf(lines),
+    visible.segments,
+    [...visible.lines].sort(compareLineOrder),
+    secondaryTypesOf(allLines),
   );
   // Badges go under the report markers. The reports usually load first; when they haven't, the
   // report layers are added later and land on top anyway.

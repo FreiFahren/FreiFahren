@@ -13,8 +13,10 @@ import {
   useSegments,
   useStations,
 } from '@/api/transit';
+import { useHiddenLineGroups } from '@/hooks/useRiskLayer';
 import { currentCity } from '@/lib/city';
 
+import { filterLineVisibility } from './line-visibility';
 import { stationLabel, type StationLabel } from './station-labels';
 
 // A dense multi-modal network is unreadable if every line draws at full width/opacity at every
@@ -79,21 +81,28 @@ function useReportedIds(): { lines: Set<string>; stations: Set<string> } {
   return { lines, stations };
 }
 
+export function useMapLineVisibility() {
+  const { data: allLines } = useLines();
+  const { data: segments } = useSegments();
+  const hiddenGroups = useHiddenLineGroups();
+  const overrides = currentCity.map.lineFilterOverrides;
+  const visible = segments
+    ? filterLineVisibility(segments, allLines ?? [], hiddenGroups, overrides)
+    : undefined;
+  return { allLines, visible };
+}
+
 /** Segments tagged with their tier flags for the line layers; `undefined` until segments load. */
 export function useTypedSegments(): TypedSegments | undefined {
-  const { data: segments } = useSegments();
-  const { data: lines } = useLines();
-  const secondaryTypes = useSecondaryTypes();
+  const { allLines, visible } = useMapLineVisibility();
   const reported = useReportedIds();
+  if (!visible) return undefined;
 
-  if (!segments) return undefined;
-
-  const typeById = new Map<string, string>();
-  if (lines) for (const line of lines) typeById.set(line.id, line.type);
-
+  const secondaryTypes = secondaryTypesOf(allLines);
+  const typeById = new Map(visible.lines.map((line) => [line.id, line.type]));
   return {
-    ...segments,
-    features: segments.features.map((feature) => ({
+    ...visible.segments,
+    features: visible.segments.features.map((feature) => ({
       ...feature,
       properties: {
         ...feature.properties,

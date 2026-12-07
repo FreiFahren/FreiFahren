@@ -7,6 +7,7 @@ import { useRiskLayer } from '@/hooks/useRiskLayer';
 import { selectionTap } from '@/lib/haptics';
 
 import { NAMESPACE } from './LayerToggleButton.i18n';
+import { LineFilterButton } from './line-filter-button';
 
 const RISK_SCALE = [RISK_COLORS.clear, RISK_COLORS.moderate, RISK_COLORS.high, RISK_COLORS.severe];
 
@@ -14,8 +15,9 @@ export function LayerToggleButton() {
   const { t } = useTranslation(NAMESPACE);
   const { visible, toggle } = useRiskLayer();
 
+  // Reserve the bottom-right Report button's height and safe-area padding.
   return (
-    <div className="top-safe-14 pointer-events-none fixed right-0 z-20 flex flex-col items-end gap-1.5 p-3 sm:top-0">
+    <div className="top-safe-14 pointer-events-none fixed right-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 flex flex-col items-end gap-1.5 p-3 sm:top-0">
       <Button
         type="button"
         variant="secondary"
@@ -55,6 +57,7 @@ export function LayerToggleButton() {
           </div>
         </div>
       )}
+      <LineFilterButton />
     </div>
   );
 }

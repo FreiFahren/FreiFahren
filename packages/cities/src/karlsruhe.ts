@@ -41,6 +41,11 @@ export const KARLSRUHE: CityConfig = {
         // KVV core [west, south, east, north]: Wörth, Ettlingen, Durlach, Bruchsal and Rheinstetten.
         bounds: [8.2, 48.85, 8.7, 49.15],
         styleUrl: 'https://tiles.freifahren.org/styles/karlsruhe.json',
+        // S2 is tagged as both tram and light_rail in OSM.
+        lineFilterOverrides: [
+            { type: 'light_rail', refPattern: /^S(1|11|12|2|31|32|4|5|51|52|7|71|8|81)$/, group: 'stadtbahn' },
+            { type: 'tram', refPattern: /^S2$/, group: 'stadtbahn' },
+        ],
     },
     tiles: {
         osmUrl: 'https://download.geofabrik.de/europe/germany/baden-wuerttemberg/karlsruhe-regbez-latest.osm.pbf',
