@@ -55,7 +55,8 @@ let appReadyPromise: Promise<void> | null = null;
 
 /** Confirm an OTA bundle only after the initial route's critical JavaScript loaded successfully. */
 export function notifyNativeAppReady(): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return Promise.resolve();
+  // The F-Droid build has no OTA updater: it ships its web bundle inside the APK only.
+  if (!Capacitor.isPluginAvailable('CapacitorUpdater')) return Promise.resolve();
   appReadyPromise ??= import('@capgo/capacitor-updater')
     .then(({ CapacitorUpdater }) => CapacitorUpdater.notifyAppReady())
     .then(() => undefined)

@@ -1,0 +1,7 @@
+<p>FreiFahren zeigt Ticketkontrollen im Nahverkehr auf einer Live-Karte. Alle können Kontrollen melden, die sie sehen; die Meldung erscheint sofort bei allen auf der Karte.</p>
+<ul>
+<li>Live-Karte der aktuellen Kontrollen</li>
+<li>Kontrollen mit wenigen Fingertipps melden</li>
+<li>Meldungen aus der Telegram-Community fließen mit ein</li>
+</ul>
+<p>Diese F-Droid-Version enthält keine Google-Bibliotheken und keine SDKs für Absturzberichte oder Analytics, und sie aktualisiert sich nie selbst über das Netz: Jede Version wird aus dem Quellcode gebaut.</p>
