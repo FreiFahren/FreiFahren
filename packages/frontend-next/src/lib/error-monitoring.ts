@@ -41,7 +41,7 @@ export function initErrorMonitoring(): void {
     tracePropagationTargets: ['localhost', /^\//],
   };
 
-  if (__CAPACITOR__) {
+  if (__CAPACITOR__ && Capacitor.isPluginAvailable('SentryCapacitor')) {
     // Native build: route init through @sentry/capacitor so we also capture native (Swift) crashes,
     // not just WebView JS errors. It wraps the React SDK — SentryReact.init is passed as the sibling.
     // Dynamically imported so it (and the native bridge) stays out of the web bundle.

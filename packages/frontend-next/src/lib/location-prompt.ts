@@ -17,9 +17,17 @@ function fromCapacitor(state: string): GeolocationPermissionState {
   return 'prompt';
 }
 
+/**
+ * Whether location comes from the Geolocation plugin. The F-Droid build leaves the plugin out (it
+ * depends on Google Play Services) and uses the WebView's navigator.geolocation like the web app.
+ */
+export function hasNativeGeolocation(): boolean {
+  return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('Geolocation');
+}
+
 export async function queryGeolocationPermission(): Promise<GeolocationPermissionState> {
   // In the native WKWebView the Permissions API is unreliable; ask CoreLocation via the plugin.
-  if (Capacitor.isNativePlatform()) {
+  if (hasNativeGeolocation()) {
     try {
       const { Geolocation } = await import('@capacitor/geolocation');
       return fromCapacitor((await Geolocation.checkPermissions()).location);
@@ -59,7 +67,7 @@ export async function getLocationSharingAction(): Promise<'request' | 'denied' |
   // Safari can report "prompt" until geolocation is used on this page, even with an existing
   // grant. Previous success lets returning web users skip our explanation; an expired grant
   // may still cause Safari to show its own prompt. Native permission checks remain authoritative.
-  if (!Capacitor.isNativePlatform() && safeLocalStorage.getItem(PREVIOUS_SUCCESS_KEY) === 'true') {
+  if (!hasNativeGeolocation() && safeLocalStorage.getItem(PREVIOUS_SUCCESS_KEY) === 'true') {
     return 'request';
   }
   return 'prompt';
@@ -68,7 +76,7 @@ export async function getLocationSharingAction(): Promise<'request' | 'denied' |
 // Surfaces the OS location dialog on native and resolves to the resulting state. On the web this is
 // a no-op ('unsupported') — there the navigator.geolocation call itself triggers the browser prompt.
 export async function requestGeolocationPermission(): Promise<GeolocationPermissionState> {
-  if (!Capacitor.isNativePlatform()) return 'unsupported';
+  if (!hasNativeGeolocation()) return 'unsupported';
   try {
     const { Geolocation } = await import('@capacitor/geolocation');
     return fromCapacitor((await Geolocation.requestPermissions()).location);
