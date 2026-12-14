@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import * as SentryReact from '@sentry/react';
 
 import { currentCitySlug, isLocalhost } from '@/lib/city';
+import { isGoogleTranslateOverflow } from '@/lib/google-translate-error';
 import { optionalEnv } from '@/lib/utils';
 
 function doNotTrackEnabled(): boolean {
@@ -51,7 +52,10 @@ export function initErrorMonitoring(): void {
     return;
   }
 
-  SentryReact.init(options);
+  SentryReact.init({
+    ...options,
+    beforeSend: (event) => (isGoogleTranslateOverflow(event) ? null : event),
+  });
 }
 
 // Wrap a user action so the API calls inside it are recorded as a trace with timing. The
