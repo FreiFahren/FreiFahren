@@ -18,7 +18,7 @@ import { optionalEnv } from '@/lib/utils';
 
 import { NAMESPACE } from './ContributeCard.i18n';
 
-const BANK_HOLDER = 'FreiFahren e.V.';
+const BANK_HOLDER = 'FreiFahren';
 const BANK_IBAN = 'DE73 8306 5408 0007 0044 60';
 const BANK_BIC = 'GENODEF1SLR';
 
