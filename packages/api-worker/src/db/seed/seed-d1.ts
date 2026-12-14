@@ -16,6 +16,7 @@ import { toSqlLiteral } from '../sql-literal'
 import { parseCityArg } from './city-arg'
 import { REFERENCE_TABLE_NAMES, dumpReferenceTables } from './dump-reference-tables'
 import { referenceSeedQuery, referenceImportSql, seedInputFingerprint } from './reference-import'
+import { retiredIdsFor } from './retired-ids'
 
 // Seeds a city's D1 database. The reference tables are built by running the shared seedBaseData
 // Pipeline directly against a D1 binding (the local Miniflare D1, obtained via getPlatformProxy) —
@@ -148,7 +149,8 @@ const seedD1 = async () => {
         await seedBaseData(createD1Db(d1))
 
         if (target) {
-            const imported = importRemoteSeed(city, await dumpReferenceTables(d1), target, force)
+            const dump = await dumpReferenceTables(d1, retiredIdsFor(city))
+            const imported = importRemoteSeed(city, dump, target, force)
             logger.info(
                 { city, binding },
                 imported ? 'Imported reference seed' : 'Reference seed unchanged, skipping import'

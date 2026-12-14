@@ -1,4 +1,4 @@
-import { LEIPZIG, isExcludedLineRef } from '@freifahren/cities'
+import { COLOGNE, LEIPZIG, isExcludedLineRef } from '@freifahren/cities'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -28,6 +28,35 @@ describe('Leipzig excludeLineRefPatterns', () => {
     it.each(['1', '11E', '3E', '60', '60E', '65', '89', '90'])('keeps %s', (ref) => {
         expect(isExcludedLineRef(ref, patterns)).toBe(false)
     })
+})
+
+describe('Cologne bus seeding', () => {
+    const { routeTypePriority, routeRefPatterns, stationCodeRefPattern } = COLOGNE.seed
+    const busLine = new RegExp(routeRefPatterns?.bus ?? '$^')
+    const stationCode = new RegExp(stationCodeRefPattern ?? '$^')
+
+    it('seeds buses next to the Stadtbahn', () => {
+        expect(routeTypePriority).toContain('bus')
+    })
+
+    it.each(['106', '132', '146', '161', '171', '196'])('keeps KVB bus line %s', (ref) => {
+        expect(busLine.test(ref)).toBe(true)
+    })
+
+    it.each(['N710', '7', '12', 'S6', '1330'])('leaves %s out of the bus lines', (ref) => {
+        expect(busLine.test(ref)).toBe(false)
+    })
+
+    it.each(['KALF', 'KGOF', 'KKDT'])('takes %s as a station code', (ref) => {
+        expect(stationCode.test(ref)).toBe(true)
+    })
+
+    it.each(['A', 'B', 'H', '12;15', '12, 15', 'U1', '4a', '2'])(
+        'does not take the platform ref %s as a station code',
+        (ref) => {
+            expect(stationCode.test(ref)).toBe(false)
+        }
+    )
 })
 
 describe('buildRefRegex', () => {

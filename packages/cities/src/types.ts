@@ -81,6 +81,12 @@ export interface CitySeedConfig {
      * station code (Munich tags "U3;U6" and "6/4"); those stations then fall back to `n<nodeId>`.
      */
     stationCodeFromRef?: boolean
+    /**
+     * Narrows `stationCodeFromRef`: only a `ref` matching this regex counts as a station code.
+     * For networks where `ref` mixes real codes (Köln's "KALF") with platform letters ("A", "B")
+     * that would otherwise collapse every such stop into one station.
+     */
+    stationCodeRefPattern?: string
 }
 
 /**

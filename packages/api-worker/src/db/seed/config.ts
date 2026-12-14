@@ -52,6 +52,16 @@ export const canonicalStationName = (osmName: string): string =>
     Object.hasOwn(STATION_NAME_OVERRIDES, osmName) ? STATION_NAME_OVERRIDES[osmName] : stripModeMarker(osmName)
 
 export const STATION_CODE_FROM_REF = CITY.seed.stationCodeFromRef ?? true
+const STATION_CODE_REF_PATTERN =
+    CITY.seed.stationCodeRefPattern !== undefined ? new RegExp(CITY.seed.stationCodeRefPattern) : null
+
+/** Whether a plain OSM `ref` can serve as the station id: not a bare platform number, and matching the city's code pattern if it has one. */
+export const isStationCodeRef = (ref: string | undefined): ref is string =>
+    STATION_CODE_FROM_REF &&
+    ref !== undefined &&
+    ref !== '' &&
+    /[^0-9]/u.test(ref) &&
+    (STATION_CODE_REF_PATTERN === null || STATION_CODE_REF_PATTERN.test(ref))
 
 /*
  * Two independent ref filters, both city config:

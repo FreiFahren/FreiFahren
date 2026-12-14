@@ -40,6 +40,15 @@ const OVERPASS_ENDPOINTS = [
     'https://overpass.private.coffee/api/interpreter',
     'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
     'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+]
+
+/* Each query starts at the endpoint that answered last, so a refresh doesn't wait out the same
+ * overloaded endpoints again for every batch. */
+let preferredEndpointIndex = 0
+const endpointsFromPreferred = (): string[] => [
+    ...OVERPASS_ENDPOINTS.slice(preferredEndpointIndex),
+    ...OVERPASS_ENDPOINTS.slice(0, preferredEndpointIndex),
 ]
 
 /* Overpass etiquette: identify the client. overpass-api.de's nginx returns 406
@@ -227,7 +236,7 @@ const fetchWithRetry = async (query: string, fetchTimeoutMs: number): Promise<Os
     for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
         let serverSuggestedWaitMs: number | null = null
 
-        for (const endpoint of OVERPASS_ENDPOINTS) {
+        for (const endpoint of endpointsFromPreferred()) {
             console.log(`[seed:stations]   Trying ${endpoint} (attempt ${attempt}/${MAX_RETRIES})...`)
             try {
                 const response = await fetch(endpoint, {
@@ -260,6 +269,7 @@ const fetchWithRetry = async (query: string, fetchTimeoutMs: number): Promise<Os
                     console.warn(`[seed:stations]   ${endpoint} returned 0 elements, trying next...`)
                     continue
                 }
+                preferredEndpointIndex = OVERPASS_ENDPOINTS.indexOf(endpoint)
                 return elements
             } catch (err) {
                 console.warn(`[seed:stations]   ${endpoint} failed: ${err instanceof Error ? err.message : err}`)

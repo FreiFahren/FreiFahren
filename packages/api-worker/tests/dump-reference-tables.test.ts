@@ -54,6 +54,13 @@ const insertObsoleteSegment = () =>
         `INSERT INTO segments (line_id, from_station_id, to_station_id, position, color, coordinates) VALUES ('${LINE}', 's4', 's1', 9, '#000000', '[[9,9],[8,8]]');`
     )
 
+// A station and a line the build no longer produces, so no line_stations row covers them.
+const insertDroppedRows = () =>
+    d1().exec(
+        `INSERT INTO stations (id, name, lat, lng) VALUES ('retired', 'Retired', 52.0, 13.0);
+INSERT INTO lines (id, name, type, is_circular, color) VALUES ('U9', 'U9', 'subway', 0, '#999999');`
+    )
+
 let dump: string
 let expectedSegments: Row[]
 
@@ -172,20 +179,78 @@ describe('dumpReferenceTables', () => {
         expect(await rowsOf('segments')).toEqual(expectedSegments)
     })
 
-    // reports references stations and lines with ON DELETE no action, so pruning either would fail
-    // the load or orphan user data.
-    it('never deletes from the tables reports depend on', async () => {
+    // reports references stations and lines with ON DELETE no action, so deleting a row a report
+    // points at would fail the load or orphan user data.
+    it('leaves unserved rows alone by default', async () => {
+        await insertDroppedRows()
+        await applyDump(dump)
+        expect((await rowsOf('stations')).map((row) => row.id)).toContain('retired')
+        expect((await rowsOf('lines')).map((row) => row.id)).toContain('U9')
+    })
+
+    it('keeps a dropped station and line while a report still points at them', async () => {
+        const pruning = await dumpReferenceTables(d1(), { stations: {}, lines: {}, pruneUnserved: true })
+        await insertDroppedRows()
         await d1().exec(
-            `INSERT INTO stations (id, name, lat, lng) VALUES ('retired', 'Retired', 52.0, 13.0);
-INSERT INTO reports (station_id, source) VALUES ('retired', 'telegram');`
+            `INSERT INTO reports (station_id, line_id, source) VALUES ('retired', 'U9', 'telegram');
+INSERT INTO reports (station_id, direction_id, source) VALUES ('s1', 'retired', 'telegram');`
         )
 
-        await applyDump(dump)
+        await applyDump(pruning)
 
         expect((await rowsOf('stations')).some((row) => row.id === 'retired')).toBe(true)
+        expect((await rowsOf('lines')).some((row) => row.id === 'U9')).toBe(true)
+        expect(await rowsOf('reports')).toHaveLength(2)
+    })
+
+    it('prunes stations and lines the dataset dropped', async () => {
+        const pruning = await dumpReferenceTables(d1(), { stations: {}, lines: {}, pruneUnserved: true })
+        await insertDroppedRows()
+        // A report with no line or direction must not stop the prune: NOT IN over a NULL matches nothing.
+        await d1().exec(`INSERT INTO reports (station_id, source) VALUES ('s1', 'telegram');`)
+
+        await applyDump(pruning)
+
+        expect((await rowsOf('stations')).map((row) => row.id)).toEqual(STATIONS)
+        expect((await rowsOf('lines')).map((row) => row.id)).toEqual([LINE])
         expect(await rowsOf('reports')).toHaveLength(1)
-        expect(dump).not.toContain('DELETE FROM stations')
-        expect(dump).not.toContain('DELETE FROM lines')
+    })
+
+    it('moves reports off retired ids onto their replacement before pruning', async () => {
+        const retiring = await dumpReferenceTables(d1(), {
+            pruneUnserved: true,
+            stations: { retired: 's1' },
+            lines: { U9: LINE },
+            stationsByLine: { retired: { U9: 's3' } },
+        })
+        await insertDroppedRows()
+        await d1().exec(
+            `INSERT INTO reports (station_id, line_id, direction_id, source) VALUES ('retired', 'U9', 'retired', 'telegram');
+INSERT INTO reports (station_id, line_id, direction_id, source) VALUES ('s2', '${LINE}', 's4', 'telegram');`
+        )
+
+        await applyDump(retiring)
+
+        const moved = (await rowsOf('reports')).map(({ station_id, line_id, direction_id }) => [
+            station_id,
+            line_id,
+            direction_id,
+        ])
+        expect(moved).toEqual([
+            ['s3', LINE, 's3'],
+            ['s2', LINE, 's4'],
+        ])
+        expect((await rowsOf('stations')).map((row) => row.id)).toEqual(STATIONS)
+        expect((await rowsOf('lines')).map((row) => row.id)).toEqual([LINE])
+    })
+
+    it('refuses a retired id that is back in the dataset or has no replacement', async () => {
+        await expect(dumpReferenceTables(d1(), { stations: { s2: 's1' }, lines: {} })).rejects.toThrow(
+            'back in the dataset'
+        )
+        await expect(dumpReferenceTables(d1(), { stations: { retired: 'gone' }, lines: {} })).rejects.toThrow(
+            'not in the dataset'
+        )
     })
 
     it('keeps segment ids stable across a reload', async () => {

@@ -70,16 +70,21 @@ export const COLOGNE: CityConfig = {
         operators: ['KVB', 'KVB;SWB', 'DB Regio NRW'],
         // The S6 runs on to Düsseldorf and Essen; those stops belong to Düsseldorf.
         stationBounds: [6.45, 50.7, 7.7, 51.12],
-        routeTypePriority: ['light_rail', 'tram'],
+        routeTypePriority: ['light_rail', 'tram', 'bus'],
         osmRouteTypeAliases: { train: 'light_rail' },
         // DB Regio NRW also runs the RE/RB lines through Köln; only its S-Bahn is seeded.
-        routeRefPatterns: { light_rail: String.raw`^S\d+$` },
+        // KVB buses are the three-digit lines; its night lines (N-prefixed) are left out.
+        routeRefPatterns: { light_rail: String.raw`^S\d+$`, bus: String.raw`^\d{3}$` },
+        // Stop nodes carry real station codes ("KALF") next to platform letters ("A", "B") in `ref`;
+        // only the codes may become station ids, else every "A" stop would collapse into one.
+        stationCodeRefPattern: String.raw`^K[A-Z]+$`,
         // KVB and S-Bahn lines carry their VRS colours in OSM.
         colors: {},
         defaultLineColor: '#000000',
         // DB names its S-Bahn stops "Köln-X"; the KVB stops next to them use the local names.
         // Renaming the DB side merges the pairs and drops the city prefix elsewhere.
         stationNameOverrides: {
+            'Kalscheuren Bf': 'Kalscheuren Bahnhof',
             'Köln Hauptbahnhof': 'Hauptbahnhof',
             'Köln Hansaring': 'Hansaring',
             'Köln Messe/Deutz (tief)': 'Bf Deutz/Messe',
@@ -111,7 +116,7 @@ export const COLOGNE: CityConfig = {
             'Kontrolleure, Kontrolle, Kontros, Kontrolleur, Kontis, in Uniform, DB Uniform, DB Sicherheit, ' +
             'in Zivil, Zivis, KVB, Fahrkartenkontrolle, Security, männlich/weiblich gelesen',
         untrackedLinesNote:
-            'Sightings on OTHER lines (bus lines, night lines, regional trains, ' +
+            "Sightings on OTHER lines (other operators' bus lines, night lines, regional trains, " +
             'replacement services) are still reports if a station name is mentioned: ' +
             'extract the station. The group covers the whole VRS region, so RE/RB trains and ' +
             'Bonn often name places outside this network (Koblenz, Aachen, Wesel, Brühl, Köln Süd, ' +

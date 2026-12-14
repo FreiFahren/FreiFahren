@@ -10,6 +10,7 @@ import { logger } from '../common/logger'
 
 import { parseCityDatabasesArg, parseConfigArg } from './cli-args'
 import { PRIVATE_REPORT_COLUMNS, reports } from './schema/reports'
+import { replaceRetiredIds, retiredIdsFor } from './seed/retired-ids'
 import { toSqlLiteral } from './sql-literal'
 
 //   Usage:  bun run db:copy-reports --config wrangler.preview.json [--city berlin] [--days 30]
@@ -120,11 +121,14 @@ const copyCity = (city: string, configPath: string, days: number): void => {
     }
 
     const cutoff = Date.now() - days * 24 * 60 * 60 * 1000
+    // Production may not have imported a reseed that retired ids yet, so move its reports the way
+    // That import will rather than skipping them below.
+    const retired = retiredIdsFor(city)
     const sourceRows = query(
         dbBinding,
         `SELECT ${columns.map(quote).join(', ')} FROM ${quote(TABLE)}
          WHERE ${quote(TIME_WINDOW_COLUMN)} >= ${cutoff} ORDER BY rowid DESC LIMIT ${MAX_REPORTS}`
-    )
+    ).map((row) => replaceRetiredIds(row, retired))
     if (sourceRows.length === MAX_REPORTS) {
         logger.warn(
             { city, cap: MAX_REPORTS, days },
