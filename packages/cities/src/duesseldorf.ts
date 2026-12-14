@@ -50,8 +50,8 @@ export const DUESSELDORF: CityConfig = {
         osmRouteTypeAliases: { train: 'light_rail' },
         // DB Regio NRW also runs the RE/RB lines; only its S-Bahn is seeded.
         routeRefPatterns: { light_rail: String.raw`^S\d+$` },
-        // The U lines carry their Rheinbahn colours in OSM; the trams and half the S-Bahn have none.
-        colors: { light_rail: '#008D4F', tram: '#be1414' },
+        // Rheinbahn's Straßenbahn badge in the service information filter.
+        colors: { light_rail: '#008D4F', tram: '#E40521' },
         defaultLineColor: '#000000',
         // DB names its S-Bahn stops "Düsseldorf-X"; the Rheinbahn stops next to them are "X S".
         // Renaming the DB side merges the pairs and drops the city prefix elsewhere.

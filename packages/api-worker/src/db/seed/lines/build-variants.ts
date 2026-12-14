@@ -148,7 +148,7 @@ export const buildLineVariants = (relations: OsmRelation[], nodeIdToStationId: M
             continue
         }
 
-        const color = resolveLineColor(tags)
+        const color = resolveLineColor({ type, ref, tags })
         raw.push({ ref, type, color, osmRelationId: rel.id, stationIds, isCircular })
     }
 

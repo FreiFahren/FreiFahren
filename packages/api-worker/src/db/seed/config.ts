@@ -3,7 +3,14 @@
 // Pipeline-global tuning below (Overpass endpoint, merge threshold, geometry
 // Tolerance) doesn't vary by city and stays here with the pipeline.
 
-import { getCity, isExcludedLineRef, stripModeMarker, type CityConfig, type RouteType } from '@freifahren/cities'
+import {
+    getCity,
+    isExcludedLineRef,
+    stripModeMarker,
+    type CityConfig,
+    type CitySeedConfig,
+    type RouteType,
+} from '@freifahren/cities'
 
 // The seed pipeline runs as a single-city process. The city is selected via the
 // SEED_CITY env var (the seed entry points set it from their `--city` flag),
@@ -28,7 +35,6 @@ export type { RouteType }
 export const ROUTE_TYPE_PRIORITY = CITY.seed.routeTypePriority
 export const ROUTE_REF_PATTERNS: Partial<Record<RouteType, string>> = CITY.seed.routeRefPatterns ?? {}
 export const ROUTE_COLORS: Partial<Record<RouteType, string>> = CITY.seed.colors
-export const DEFAULT_LINE_COLOR = CITY.seed.defaultLineColor
 
 const OSM_ROUTE_TYPE_ALIASES: Readonly<Record<string, RouteType>> = CITY.seed.osmRouteTypeAliases ?? {}
 
@@ -63,16 +69,23 @@ export const isSeedLineRefIncluded = (ref: string, routeType?: string): boolean 
     return pattern === undefined || new RegExp(pattern).test(ref)
 }
 
-// Resolves the canonical color for an OSM route relation: configured route-type
-// Color first, then the OSM colour/color tag, then the default. Color is a line
-// Property; segments inherit it from their line.
-export const resolveLineColor = (tags: Record<string, string | undefined>): string => {
-    const routeType = tags.route as RouteType | undefined
-    const configured = routeType ? ROUTE_COLORS[routeType] : undefined
+// Segments inherit their line's color. Apply operator branding before reading map tags.
+export const resolveLineColor = (
+    { type, ref, tags }: { type: RouteType; ref: string; tags: Record<string, string | undefined> },
+    seed: CitySeedConfig = CITY.seed
+): string => {
+    const service = seed.lineColorPatterns?.[type]?.find(({ pattern }) => new RegExp(pattern).test(ref))
+    if (service !== undefined) return service.color
+
+    const configured = seed.colors[type]
     if (configured !== undefined) return configured
 
-    const explicit = tags.colour ?? tags.color
-    return explicit !== undefined && explicit !== '' ? explicit : DEFAULT_LINE_COLOR
+    for (const tag of [tags.colour, tags.color]) {
+        const color = tag?.trim()
+        if (color !== undefined && color !== '') return color
+    }
+
+    return seed.defaultLineColor
 }
 
 export const SEED_CONFIG = {

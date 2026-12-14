@@ -48,7 +48,8 @@ export const POTSDAM: CityConfig = {
         routeTypePriority: ['light_rail', 'tram', 'bus'],
         // ViP buses run as three-digit lines and the X lines; night lines start with N.
         routeRefPatterns: { bus: String.raw`^(\d{3}|X\d+)$` },
-        colors: { light_rail: '#008D4F', tram: '#be1414' },
+        // ViP timetable badges (swp-potsdam.de, .icon-bus-v and .icon-tram).
+        colors: { light_rail: '#008D4F', tram: '#D8232A', bus: '#922A7D' },
         defaultLineColor: '#000000',
         stationNameOverrides: { 'Potsdam Hauptbahnhof': 'Hauptbahnhof' },
     },

@@ -78,8 +78,15 @@ export const NUREMBERG: CityConfig = {
         routeTypePriority: ['subway', 'light_rail', 'tram'],
         osmRouteTypeAliases: { train: 'light_rail' },
         routeRefPatterns: { light_rail: String.raw`^S\d+$` },
-        // U and S lines carry their VGN colours in OSM; the trams have none.
-        colors: { tram: '#be1414' },
+        // VAG tram and U-Bahn badges. The Nürnberg/Fürth rail plan groups S-Bahn lines in green.
+        colors: { tram: '#6C3E78', light_rail: '#77A263' },
+        lineColorPatterns: {
+            subway: [
+                { pattern: '^U1$', color: '#2F398F' },
+                { pattern: '^U2$', color: '#E30613' },
+                { pattern: '^U3$', color: '#31B7BC' },
+            ],
+        },
         defaultLineColor: '#000000',
         // DB names its S-Bahn stops "Nürnberg-X"; the tram stops next to them use the local names.
         // Renaming the DB side merges the pairs and drops the city prefix elsewhere.

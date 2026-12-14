@@ -75,9 +75,15 @@ export const LEIPZIG: CityConfig = {
         // LVB is a tram + bus network. Bus is last so that where a stop serves both,
         // tram stays the station's representative type (and wins the proximate-merge pick).
         routeTypePriority: ['tram', 'bus'],
-        // Empty on purpose: keep each line's own OSM colour (official LVB per-line
-        // colors) instead of forcing one shared color per vehicle type.
-        colors: {},
+        // LVB, "Neue Farben für Buslinien", effective 13 December 2026.
+        // https://www.l.de/verkehrsbetriebe/fahren/aenderungen-im-linienverkehr/
+        colors: { bus: '#BD6FA7' },
+        lineColorPatterns: {
+            bus: [
+                { pattern: String.raw`^(60|65|70|72|73|74|79|80|89|90)E?$`, color: '#951B81' },
+                { pattern: String.raw`^\d{3}$`, color: '#929292' },
+            ],
+        },
         defaultLineColor: '#000000',
         excludeLineRefPatterns: [
             String.raw`^\+`,

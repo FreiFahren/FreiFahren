@@ -86,10 +86,9 @@ export const HAMBURG: CityConfig = {
         ],
         routeTypePriority: ['subway', 'light_rail', 'bus'],
         routeRefPatterns: { bus: String.raw`^\d{1,2}$` },
-        colors: {
-            light_rail: '#1A962B',
-            bus: '#FA1E41',
-        },
+        // hvv transport icons. The seed includes regular and MetroBus lines only.
+        colors: { light_rail: '#1A962B', bus: '#E2001A' },
+        lineColorPatterns: { subway: [{ pattern: '^U4$', color: '#0098A1' }] },
         defaultLineColor: '#000000',
     },
     telegram: {

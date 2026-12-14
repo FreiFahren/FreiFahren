@@ -81,9 +81,9 @@ export const MUNICH: CityConfig = {
         // MetroBus (50-63) and ExpressBus (X30-X36) only, as in Berlin: the ~70 three-digit
         // StadtBus lines would multiply the network for lines that are rarely checked.
         routeRefPatterns: { bus: String.raw`^(\d{2}|X\d+)$` },
-        // Empty on purpose: U-Bahn, S-Bahn and tram lines all carry their official MVV
-        // per-line colour in OSM.
-        colors: {},
+        // MVG distinguishes orange MetroBus and green ExpressBus services.
+        colors: { bus: '#E66432' },
+        lineColorPatterns: { bus: [{ pattern: String.raw`^X\d+$`, color: '#46826E' }] },
         defaultLineColor: '#000000',
         // Night lines and the E-prefixed tram reinforcement services duplicate day routes; 97 is
         // a Gasteig parking shuttle.

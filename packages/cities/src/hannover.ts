@@ -75,6 +75,8 @@ export const HANNOVER: CityConfig = {
         // DB Regio AG Nord runs RE1 too; only the Stadtbahn and S-Bahn are seeded.
         routeRefPatterns: { light_rail: String.raw`^(\d+|S\d+)$` },
         colors: {},
+        // ÜSTRA regional and S-Bahn network map.
+        lineColorPatterns: { light_rail: [{ pattern: '^S21$', color: '#00844A' }] },
         defaultLineColor: '#000000',
         // DB names its S-Bahn stops "Hannover-X"; the Stadtbahn stops next to them are "Bahnhof X".
         // Renaming the DB side merges the pairs and drops the city prefix elsewhere.

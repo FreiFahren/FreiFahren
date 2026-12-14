@@ -86,7 +86,10 @@ export const STUTTGART: CityConfig = {
             tram: String.raw`^10$`,
             bus: String.raw`^(\d{2}|X\d+)$`,
         },
-        colors: {},
+        // VVS permanently discontinued the Münster local bus in October 2026.
+        excludeLineRefPatterns: [String.raw`^59$`],
+        // SSB journey planner, --mq-color-bus-red.
+        colors: { bus: '#ED1B24' },
         defaultLineColor: '#000000',
         // DB names its S-Bahn stops "Stuttgart X"; the Stadtbahn stops next to them use the local
         // names. Renaming the DB side merges the pairs and drops the city prefix elsewhere.

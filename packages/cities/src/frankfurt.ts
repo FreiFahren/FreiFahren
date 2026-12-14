@@ -71,11 +71,10 @@ export const FRANKFURT: CityConfig = {
         osmRouteTypeAliases: { train: 'light_rail' },
         // MetroBus only, as in Berlin. The bus operators are listed for their M lines.
         routeRefPatterns: { bus: String.raw`^M\d+$` },
-        // U and S lines carry their RMV colours in OSM; trams and buses have none.
-        colors: {
-            tram: '#be1414',
-            bus: '#95276E',
-        },
+        // VGF service alerts use these shared Tram and Bus badges.
+        colors: { tram: '#E05206', bus: '#A3047A' },
+        // RMV Schnellbahnplan. OSM only specifies "brown" for S5.
+        lineColorPatterns: { light_rail: [{ pattern: '^S5$', color: '#945328' }] },
         defaultLineColor: '#000000',
         // The Ebbelwei-Express is a sightseeing tram.
         excludeLineRefPatterns: [String.raw`^EEx$`],

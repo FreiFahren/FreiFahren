@@ -62,17 +62,11 @@ export interface CitySeedConfig {
      * checked or reported.
      */
     routeRefPatterns?: Partial<Record<RouteType, string>>
-    /**
-     * Route types listed here always get the configured color regardless of the
-     * OSM relation tags (used to give all S-Bahn lines one shared green and all
-     * tram lines one shared red). Route types absent from this map fall back to
-     * the OSM colour/color tag — best for subway lines with per-line branding.
-     */
+    /** Shared brand color for a mode, used ahead of OSM tags. */
     colors: Partial<Record<RouteType, string>>
-    /**
-     * Fallback color when neither a configured route color nor an OSM
-     * colour/color tag is available. Mirrors the DB default on `lines.color`.
-     */
+    /** First matching service or line wins over the mode color. Patterns match normalized refs. */
+    lineColorPatterns?: Partial<Record<RouteType, readonly { pattern: string; color: string }[]>>
+    /** Used when neither the operator nor OSM supplies a color. */
     defaultLineColor: string
     excludeLineRefPatterns?: readonly string[]
     /**

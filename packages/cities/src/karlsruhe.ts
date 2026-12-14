@@ -61,8 +61,12 @@ export const KARLSRUHE: CityConfig = {
         routeTypePriority: ['light_rail', 'tram'],
         osmRouteTypeAliases: { train: 'light_rail' },
         routeRefPatterns: { light_rail: String.raw`^S\d+$`, tram: String.raw`^(\d+|S\d+)$` },
-        // Trams and Stadtbahn lines carry their KVV colours in OSM.
         colors: {},
+        // OSM directions disagree on these lines. Use KVV's rail network plan.
+        lineColorPatterns: {
+            tram: [{ pattern: '^3$', color: '#966C29' }],
+            light_rail: [{ pattern: '^S6$', color: '#00B6ED' }],
+        },
         defaultLineColor: '#000000',
         // DB names its stops "Karlsruhe-X"; the tram and Stadtbahn stops next to them use the local
         // names. Renaming the DB side merges the pairs.
