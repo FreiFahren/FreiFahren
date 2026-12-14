@@ -176,6 +176,7 @@ export function useReportSubmission() {
       attemptId: attempt.attemptId,
       stationId: selection.stationId,
       checkId: turnstileSessionRef.current?.checkId,
+      firstWidgetTimeoutMs: turnstileSessionRef.current?.firstWidgetTimeoutMs,
     });
     const checks: VerificationChecks = {
       location: { status: 'running' },

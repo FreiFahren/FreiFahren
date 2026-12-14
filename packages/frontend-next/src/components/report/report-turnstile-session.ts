@@ -2,6 +2,7 @@ import {
   getTurnstileToken,
   isTurnstileChallengeFailure,
   isTurnstileConfigured,
+  TOKEN_TIMEOUT_MS,
   TurnstileError,
   type TurnstileFailureReason,
   type TurnstileStage,
@@ -13,6 +14,7 @@ const TOKEN_MAX_AGE_MS = 240_000;
 
 type CheckContext = {
   checkId: string;
+  firstWidgetTimeoutMs: number;
   flowVersion: typeof REPORT_TURNSTILE_FLOW_VERSION;
   attemptNumber: number;
 };
@@ -80,6 +82,9 @@ const cancelled = () => new DOMException('Turnstile cancelled', 'AbortError');
 /** One form owns one widget at a time and one submission, even when a React effect replays. */
 export class ReportTurnstileSession {
   readonly checkId = crypto.randomUUID();
+  // The first UUID digit is uniform. Assign once before prefetch, including sessions that never finish.
+  readonly firstWidgetTimeoutMs =
+    Number.parseInt(this.checkId[0], 16) < 8 ? TOKEN_TIMEOUT_MS : 25_000;
   private state: SessionState = { kind: 'idle' };
   private attemptNumber = 0;
   private readonly options: SessionOptions;
@@ -187,6 +192,7 @@ export class ReportTurnstileSession {
       diagnostics: {
         ...result.details,
         checkId: this.checkId,
+        firstWidgetTimeoutMs: this.firstWidgetTimeoutMs,
         flowVersion: REPORT_TURNSTILE_FLOW_VERSION,
         attemptNumber: this.attemptNumber,
         attemptId,
@@ -214,6 +220,7 @@ export class ReportTurnstileSession {
     }
     const context = {
       checkId: this.checkId,
+      firstWidgetTimeoutMs: this.firstWidgetTimeoutMs,
       attemptId,
       attemptNumber: ++this.attemptNumber,
       flowVersion: REPORT_TURNSTILE_FLOW_VERSION,
@@ -278,6 +285,7 @@ export class ReportTurnstileSession {
       if (startStage) stage(startStage);
       const token = await getTurnstileToken('submit-report', {
         container: this.options.container,
+        timeoutMs: context.attemptNumber === 1 ? this.firstWidgetTimeoutMs : TOKEN_TIMEOUT_MS,
         signal: controller.signal,
         onStage: (name) => {
           if (name === 'interaction_required' && this.deferInteraction(controller)) {

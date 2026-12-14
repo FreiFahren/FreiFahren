@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ReportTurnstileSession } from '../src/components/report/report-turnstile-session';
 import {
   getTurnstileToken,
   INTERACTIVE_TOKEN_TIMEOUT_MS,
@@ -57,6 +58,57 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.useRealTimers();
+});
+
+describe('Report widget timeout experiment', () => {
+  function startReport(firstDigit: string) {
+    vi.stubGlobal('crypto', {
+      randomUUID: () => firstDigit + '0000000-0000-4000-8000-000000000000',
+    });
+    const onStage = vi.fn();
+    const session = new ReportTurnstileSession({ container: {} as HTMLElement, onStage });
+    session.prefetch();
+    const result = session.getToken('report', new AbortController().signal);
+    return { session, onStage, result };
+  }
+
+  it.each([
+    ['7', 20_000],
+    ['8', 25_000],
+  ] as const)(
+    'keeps the assignment across both widgets for UUID prefix %s',
+    async (digit, budget) => {
+      const { session, onStage, result } = startReport(digit);
+      expect(session.firstWidgetTimeoutMs).toBe(budget);
+      await vi.advanceTimersByTimeAsync(budget - 1);
+      expect(remove).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(remove).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(remove).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(remove).toHaveBeenCalledTimes(2);
+      expect((await result).diagnostics).toMatchObject({
+        firstWidgetTimeoutMs: budget,
+        acquisition: 'joined_timeout_retry',
+        reason: 'token_timeout',
+        attemptNumber: 2,
+      });
+      expect(onStage).toHaveBeenCalledWith(expect.objectContaining({ attemptNumber: 2 }));
+      for (const [event] of onStage.mock.calls) expect(event.firstWidgetTimeoutMs).toBe(budget);
+    },
+  );
+
+  it('accepts a 22-second first token in treatment without starting a retry', async () => {
+    const { result } = startReport('f');
+    await vi.advanceTimersByTimeAsync(22_000);
+    options.callback('slow-token');
+    expect(await result).toMatchObject({
+      device: { outcome: 'passed', token: 'slow-token' },
+      diagnostics: { acquisition: 'joined', firstWidgetTimeoutMs: 25_000, retryCount: 0 },
+    });
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('Turnstile token acquisition', () => {

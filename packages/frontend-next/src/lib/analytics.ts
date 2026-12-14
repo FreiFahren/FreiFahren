@@ -33,7 +33,12 @@ export type MatchingReportsContext = {
  */
 type AnalyticsEvents = {
   report_location_completed: LocationDiagnostics & { attemptId: string; durationMs: number };
-  report_started: { attemptId: string; stationId: string; checkId?: string };
+  report_started: {
+    attemptId: string;
+    stationId: string;
+    checkId?: string;
+    firstWidgetTimeoutMs?: number;
+  };
   report_turnstile_stage: ReportTurnstileStageEvent;
   report_turnstile_completed: ReportTurnstileCompletedEvent;
   report_delivery_completed: {
