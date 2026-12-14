@@ -15,6 +15,27 @@ const checks: VerificationChecks = {
 };
 
 describe('Report check presentation', () => {
+  it.each([
+    ['location', ['running', 'pending', 'pending']],
+    ['device', ['passed', 'running', 'pending']],
+    ['activity', ['passed', 'passed', 'running']],
+  ] as const)('reveals only earlier results while checking %s', (active, expected) => {
+    const html = renderToStaticMarkup(
+      createElement(ReportCheckList, {
+        checks: { ...checks, device: { status: 'passed' } },
+        active,
+      }),
+    );
+    expect(Array.from(html.matchAll(/data-status="(\w+)"/g), (match) => match[1])).toEqual(
+      expected,
+    );
+    expect(html.match(/motion-safe:animate-spin/g)).toHaveLength(
+      expected.filter((status) => status !== 'passed').length,
+    );
+    expect(html).toContain(`${active}_running`);
+    expect(html).not.toContain(`${active}_passed`);
+  });
+
   it('silently omits an unavailable spam check', () => {
     const html = renderToStaticMarkup(createElement(ReportCheckList, { checks }));
     expect(html).not.toContain('data-check="device"');

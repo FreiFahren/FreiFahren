@@ -1,4 +1,4 @@
-import { Clock3, LoaderCircle, Minus, TriangleAlert } from 'lucide-react';
+import { LoaderCircle, Minus, TriangleAlert } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@freifahren/ui/cn';
@@ -42,29 +42,55 @@ const REASON: Record<ReportRejection, string> = {
 type StatusIcon = ComponentType<{ className?: string; 'aria-hidden'?: 'true' }>;
 
 const STATUS: Record<Status, { label: string; Icon: StatusIcon; color?: string }> = {
-  pending: { label: 'status_pending', Icon: Clock3 },
+  pending: { label: 'status_pending', Icon: LoaderCircle },
   running: { label: 'status_running', Icon: LoaderCircle },
-  passed: { label: 'status_passed', Icon: DrawnCheck, color: 'text-ok' },
+  passed: { label: 'status_passed', Icon: DrawnCheck },
   failed: { label: 'status_failed', Icon: TriangleAlert, color: 'text-destructive' },
   skipped: { label: 'status_skipped', Icon: Minus },
   unavailable: { label: 'status_unavailable', Icon: Minus },
   not_required: { label: 'status_not_required', Icon: Minus },
 };
 
-function detailKey<Key extends Row>(row: Key, check: VerificationChecks[Key]): string {
+function detailKey<Key extends Row>(
+  row: Key,
+  check: VerificationChecks[Key],
+  status: Status,
+): string {
+  if (status === 'pending') return 'checkWaiting';
+  if (status === 'running') return `${row}_running`;
   if (check.status === 'failed') return REASON[check.reason];
   return (DETAIL[row] as Record<string, string>)[check.status];
 }
 
-export function ReportCheckList({ checks }: { checks: VerificationChecks }) {
+export function ReportCheckList({
+  checks,
+  active,
+  delivered = false,
+}: {
+  checks: VerificationChecks;
+  active?: Row;
+  delivered?: boolean;
+}) {
+  const activeIndex = ROWS.findIndex(({ key }) => key === active);
+  function stageFor(index: number) {
+    if (activeIndex < 0 || index < activeIndex) return 'result';
+    return index === activeIndex ? 'running' : 'pending';
+  }
   const { t } = useTranslation(NAMESPACE);
   return (
     <ul
       className="border-border/60 divide-border/60 w-full divide-y rounded-xl border text-left"
+      data-delivered={delivered}
       aria-label={t('checksLabel')}
     >
-      {ROWS.map(({ key, label }) => (
-        <ReportCheckRow key={key} row={key} label={label} check={checks[key]} />
+      {ROWS.map(({ key, label }, index) => (
+        <ReportCheckRow
+          key={key}
+          row={key}
+          label={label}
+          check={checks[key]}
+          stage={stageFor(index)}
+        />
       ))}
     </ul>
   );
@@ -74,29 +100,27 @@ function ReportCheckRow<Key extends Row>({
   row,
   label,
   check,
+  stage,
 }: {
   row: Key;
   label: string;
   check: VerificationChecks[Key];
+  stage: 'result' | 'running' | 'pending';
 }) {
   const { t } = useTranslation(NAMESPACE);
   if (row === 'device' && check.status === 'unavailable') return null;
-  const failed = check.status === 'failed';
+  const status = stage === 'result' || check.status === 'not_required' ? check.status : stage;
+  const failed = status === 'failed';
   return (
     <li
       data-check={row}
-      data-status={check.status}
+      data-status={status}
       className={cn(
-        'relative flex items-center gap-4 overflow-hidden px-4 py-5 transition-colors duration-200 first:rounded-t-xl last:rounded-b-xl',
+        'flex items-center gap-4 px-4 py-5 transition-colors duration-200 first:rounded-t-xl last:rounded-b-xl',
         failed && 'bg-destructive/5',
+        status === 'passed' && 'bg-ok/5',
       )}
     >
-      {check.status === 'running' && (
-        <span
-          aria-hidden="true"
-          className="animate-check-sweep via-foreground/5 pointer-events-none absolute inset-0 bg-linear-to-r from-transparent to-transparent motion-reduce:hidden"
-        />
-      )}
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{t(label)}</p>
         <p
@@ -105,10 +129,10 @@ function ReportCheckRow<Key extends Row>({
             failed ? 'text-foreground' : 'text-muted-foreground',
           )}
         >
-          {t(detailKey(row, check))}
+          {t(detailKey(row, check, status))}
         </p>
       </div>
-      <CheckStatusIcon status={check.status} />
+      <CheckStatusIcon status={status} />
     </li>
   );
 }
@@ -116,20 +140,32 @@ function ReportCheckRow<Key extends Row>({
 function CheckStatusIcon({ status }: { status: Status }) {
   const { t } = useTranslation(NAMESPACE);
   const { label, Icon, color = 'text-muted-foreground' } = STATUS[status];
+  const spinning = status === 'running' || status === 'pending';
   return (
     <span
-      // Remounting per status lets each new icon settle in instead of swapping abruptly.
-      key={status}
+      key={spinning ? 'loading' : status}
       className={cn(
-        'motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-90 flex size-5 shrink-0 items-center justify-center duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]',
-        color,
+        'relative flex size-7 shrink-0 items-center justify-center rounded-full transition-opacity duration-200',
+        status === 'pending' && 'opacity-50',
+        status === 'passed' && 'report-tick bg-ok text-background',
+        status !== 'passed' && color,
       )}
       aria-label={t(label)}
     >
-      <Icon
-        className={cn('size-5', status === 'running' && 'animate-spin motion-reduce:animate-none')}
-        aria-hidden="true"
-      />
+      <Icon className={cn('size-5', spinning && 'motion-safe:animate-spin')} aria-hidden="true" />
+      {status === 'passed' && (
+        <svg
+          aria-hidden="true"
+          viewBox="-32 -32 64 64"
+          className="report-sparks text-ok pointer-events-none absolute size-16 fill-current opacity-0"
+        >
+          <path d="M-17 -23q1 6 6 6-5 1-6 6-1-5-6-6 5 0 6-6M16 12q1 5 5 5-4 1-5 5-1-4-5-5 4 0 5-5" />
+          <circle cx="13" cy="-19" r="2" />
+          <circle cx="-21" cy="10" r="2" />
+          <circle cx="-6" cy="21" r="1.5" />
+          <circle cx="22" cy="-3" r="1.5" />
+        </svg>
+      )}
     </span>
   );
 }
@@ -140,7 +176,7 @@ function DrawnCheck({ className }: { className?: string }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2}
+      strokeWidth={3}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}

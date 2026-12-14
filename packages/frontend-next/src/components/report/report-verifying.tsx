@@ -1,5 +1,6 @@
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { notifySuccess } from '@/lib/haptics';
 import { useStations } from '@/api/transit';
 import { LineBadge } from '@/components/transit/LineBadge';
 import { PageHeader } from '@/components/templates/PageHeader';
@@ -8,7 +9,11 @@ import { NAMESPACE } from './ReportForm.i18n';
 import { ReportCheckList } from './report-check-list';
 import type { SubmissionPhase } from './report-submission-flow';
 
-const RESULT_READING_MS = 3_000;
+const CHECK_STEP_MS = 550;
+// The last sparkle starts 220ms into the cascade and lasts 700ms.
+const CASCADE_MS = 950;
+const NEXT_STEP = { location: 'device', device: 'activity', activity: 'complete' } as const;
+type Step = keyof typeof NEXT_STEP | 'complete';
 
 type VerifyingPhase = Extract<
   SubmissionPhase,
@@ -43,38 +48,48 @@ export function ReportVerifying({
   }, []);
 
   const rejected = phase.kind === 'rejected';
-  const delivered = phase.kind === 'delivered';
-  const advance = useEffectEvent(onResultsRead);
-  const holdBarRef = useRef<HTMLDivElement>(null);
+  // Pace only the presentation. Verification and delivery continue in parallel.
+  const [step, setStep] = useState<Step>('location');
+  const { checks } = phase;
+  const skipDevice =
+    checks.device.status === 'unavailable' || checks.device.status === 'not_required';
+  const current = step === 'device' && skipDevice ? 'activity' : step;
+  const active = rejected ? 'complete' : current;
+  const waiting =
+    active === 'complete'
+      ? phase.kind !== 'delivered'
+      : checks[active].status === 'running' || checks[active].status === 'pending';
+  const delivered = active === 'complete' && phase.kind === 'delivered';
   useEffect(() => {
-    if (!delivered) return;
+    if (delivered) notifySuccess();
+  }, [delivered]);
+  const advance = useEffectEvent(onResultsRead);
 
-    // Give the results a full glance when the reporter returns to the tab. The bar restarts with
-    // the timer, so it always shows the time actually left.
+  useEffect(() => {
+    if (waiting) return;
+
     let timer: ReturnType<typeof setTimeout>;
-    let fill: Animation | undefined;
     function schedule() {
       clearTimeout(timer);
-      fill?.cancel();
       if (document.visibilityState !== 'visible') return;
-      timer = setTimeout(advance, RESULT_READING_MS);
-      // Linear on purpose: the bar stands for time passing.
-      fill = holdBarRef.current?.animate?.(
-        [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
-        { duration: RESULT_READING_MS, easing: 'linear', fill: 'forwards' },
+      timer = setTimeout(
+        () => {
+          if (active === 'complete') advance();
+          else setStep(NEXT_STEP[active]);
+        },
+        active === 'complete' ? CASCADE_MS : CHECK_STEP_MS,
       );
     }
     schedule();
     document.addEventListener('visibilitychange', schedule);
     return () => {
       clearTimeout(timer);
-      fill?.cancel();
       document.removeEventListener('visibilitychange', schedule);
     };
-  }, [delivered]);
+  }, [active, waiting]);
 
   const stationName = stations?.[phase.selection.stationId]?.name;
-  const copy = COPY[phase.kind];
+  const copy = COPY[active === 'complete' ? phase.kind : 'verifying'];
 
   return (
     <div className="mx-auto flex min-h-full w-full max-w-md flex-col">
@@ -90,25 +105,14 @@ export function ReportVerifying({
         )}
         <p className="text-muted-foreground mt-3 text-sm leading-relaxed">{t(copy.body)}</p>
         <div className="mt-6">
-          <ReportCheckList checks={phase.checks} />
+          <ReportCheckList
+            delivered={delivered}
+            checks={checks}
+            active={active === 'complete' ? undefined : active}
+          />
         </div>
       </div>
-      <ReportActionFooter label={t('reviewReport')} onClick={rejected ? onBack : undefined}>
-        {delivered && (
-          <div className="flex h-12 flex-col justify-center gap-2">
-            <div className="bg-border h-1 overflow-hidden rounded-full" aria-hidden="true">
-              {/* Starts empty through transform, the property the fill animates; Tailwind's scale-x-0
-                  would set `scale` instead and keep the bar at zero underneath. */}
-              <div
-                ref={holdBarRef}
-                className="bg-foreground h-full origin-left"
-                style={{ transform: 'scaleX(0)' }}
-              />
-            </div>
-            <p className="text-muted-foreground text-center text-xs">{t('openingConfirmation')}</p>
-          </div>
-        )}
-      </ReportActionFooter>
+      <ReportActionFooter label={t('reviewReport')} onClick={rejected ? onBack : undefined} />
     </div>
   );
 }

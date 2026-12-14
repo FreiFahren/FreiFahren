@@ -7,7 +7,6 @@ import { useGeolocation } from '@/contexts/Geolocation.context';
 import { track } from '@/lib/analytics';
 import { captureIssue } from '@/lib/error-monitoring';
 import { FEATURE_FLAGS, getFeatureFlagVariant } from '@/lib/feature-flags';
-import { notifySuccess } from '@/lib/haptics';
 
 import { useReportVerification } from './useReportVerification';
 import { failedCheck } from './report-verification';
@@ -153,7 +152,6 @@ export function useReportSubmission() {
         }
         if (next.kind === 'form') setSessionGeneration((generation) => generation + 1);
         if (next.kind === 'delivered') {
-          notifySuccess();
           getFeatureFlagVariant(FEATURE_FLAGS.contributeModalTiming);
           track('report_submitted', {
             attemptId,
