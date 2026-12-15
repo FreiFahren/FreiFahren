@@ -3,7 +3,15 @@ import type { Line, Segments } from '@/api/transit';
 import { availableTransportModes } from '@/lib/transport-modes';
 
 export function mapLineVisibility(all: Line[], hidden: ReadonlySet<TransportMode>) {
-  const lines = hidden.size ? all.filter((line) => !hidden.has(line.transportMode)) : all;
+  // Older cached responses only have route types. Match the API fallback before filtering
+  // so paths, station dots and badges all use the same mode.
+  const resolved = all.some((line) => line.transportMode == null)
+    ? all.map((line) => ({
+        ...line,
+        transportMode: line.transportMode ?? (line.type === 'light_rail' ? 's_bahn' : line.type),
+      }))
+    : all;
+  const lines = hidden.size ? resolved.filter((line) => !hidden.has(line.transportMode)) : resolved;
   // With no filter we can draw geometry even before the line metadata arrives.
   const ids = hidden.size ? new Set(lines.map((line) => line.id)) : null;
   const modes = availableTransportModes(lines);
