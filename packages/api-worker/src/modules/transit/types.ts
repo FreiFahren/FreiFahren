@@ -42,6 +42,7 @@ type SegmentsFeatureCollection = {
 type Stations = Record<StationId, Station>
 
 type Line = {
+    key: string
     id: LineId
     name: LineRow['name']
     type: LineRow['type']

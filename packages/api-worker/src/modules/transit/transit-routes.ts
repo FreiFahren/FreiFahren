@@ -16,6 +16,7 @@ export const getStations = defineRoute<Env>()({
 const linesResponseSchema = z.array(
     z.object({
         id: z.string(),
+        key: z.string(),
         name: z.string(),
         type: z.enum(ROUTE_TYPES),
         transportMode: z.enum(TRANSPORT_MODES),

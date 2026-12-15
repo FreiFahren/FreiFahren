@@ -4,6 +4,7 @@ import { asc, eq } from 'drizzle-orm'
 import { AppError, NoPathFoundError } from '../../common/errors'
 import { DbConnection, stations, lineStations, lines, segments } from '../../db'
 
+import { withLineKeys } from './line-keys'
 import { buildGraph, findPathWithAStar, type Graph, type StationId } from './pathfinding'
 import { cachedReference, type CacheCtx } from './reference-cache'
 import type { Line, Lines, SegmentsFeatureCollection, Stations } from './types'
@@ -81,13 +82,13 @@ export class TransitNetworkDataService {
             .leftJoin(lineStations, eq(lineStations.lineId, lines.id))
             .orderBy(asc(lines.id), asc(lineStations.order))
 
-        // Imports retain retired ids for historical reports. Prefer the active variant's mode
-        // For legacy rows, matching both name and type because a bus and tram can share a ref.
+        // Imports retain retired ids for historical reports. For legacy rows, match both
+        // name and type because a bus and tram can share a ref.
         const modes = new Map<string, Line['transportMode']>()
         for (const row of joinedRows) {
             if (row.transportMode) modes.set(`${row.lineType}:${row.lineName}`, row.transportMode)
         }
-        const byId = new Map<string, Line>()
+        const byId = new Map<string, Omit<Line, 'key'>>()
         for (const row of joinedRows) {
             let line = byId.get(row.lineId)
             if (!line) {
@@ -109,7 +110,7 @@ export class TransitNetworkDataService {
                 line.stations.push(row.stationId)
             }
         }
-        return Array.from(byId.values())
+        return withLineKeys([...byId.values()])
     }
 
     private async loadSegments(): Promise<SegmentsFeatureCollection> {

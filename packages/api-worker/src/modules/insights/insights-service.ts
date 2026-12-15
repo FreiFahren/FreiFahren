@@ -4,8 +4,8 @@ import { z } from 'zod'
 
 import { AppError } from '../../common/errors'
 import { DbConnection, reports } from '../../db'
-import type { TransitNetworkDataService } from '../transit/transit-network-data-service'
 import { cachedReference, type CacheCtx } from '../transit/reference-cache'
+import type { TransitNetworkDataService } from '../transit/transit-network-data-service'
 import type { StationId, Stations } from '../transit/types'
 
 const notQuarantined = sql`${reports.trust} IS NOT 0`
@@ -45,6 +45,7 @@ const metricSchema = z.object({
 export const lineInsightsSchema = z.object({
     line: z.object({
         name: z.string(),
+        key: z.string().optional(),
         variantCount: z.number().int().positive(),
     }),
     profile: z.object({
@@ -124,48 +125,37 @@ export class InsightsService {
     async getLinesInsights(lineNames: string[], now: Date = new Date()): Promise<LineInsights[]> {
         const allLines = await this.transitNetworkDataService.getLines()
         const names = [...new Set(lineNames)]
-        const variantsByName = new Map(names.map((name) => [name, allLines.filter((line) => line.name === name)]))
-        for (const [name, variants] of variantsByName) {
+        // Older clients request the bare name even when it spans modes. Their aggregate
+        // Can coexist with a mode-specific request in the same batch.
+        const requests = names.map((key) => {
+            const variants = allLines.filter((line) => line.key === key || line.name === key)
             if (variants.length === 0) {
                 throw new AppError({
                     message: 'Line not found',
                     statusCode: 404,
                     internalCode: 'LINE_NOT_FOUND',
-                    description: `lineName=${name}`,
+                    description: `lineName=${key}`,
                 })
             }
-        }
-        const selectedLines = [...variantsByName.values()].flat()
+            return { key, name: variants[0]!.name, ids: new Set(variants.map((line) => line.id)) }
+        })
         // Read history once for the entire preload; live predictions never enter these insights.
         const [historicalReports, stationNames] = await Promise.all([
             this.db
                 .select({ lineId: reports.lineId, timestamp: reports.timestamp, stationId: reports.stationId })
                 .from(reports)
                 .where(
-                    and(
-                        inArray(
-                            reports.lineId,
-                            selectedLines.map((line) => line.id)
-                        ),
-                        notQuarantined
-                    )
+                    and(inArray(reports.lineId, [...new Set(requests.flatMap(({ ids }) => [...ids]))]), notQuarantined)
                 )
                 .orderBy(asc(reports.timestamp)),
             this.transitNetworkDataService.getStations(),
         ])
-        const nameById = new Map(selectedLines.map((line) => [line.id, line.name]))
-        const historyByName = new Map(names.map((name) => [name, [] as typeof historicalReports]))
-        for (const report of historicalReports) {
-            const name = report.lineId === null ? undefined : nameById.get(report.lineId)
-            if (name !== undefined) historyByName.get(name)!.push(report)
-        }
         let cityProfile: Promise<CityProfile> | undefined
         return Promise.all(
-            names.map((name) =>
+            requests.map(({ key, name, ids }) =>
                 this.buildLineInsights(
-                    name,
-                    variantsByName.get(name)!.length,
-                    historyByName.get(name)!,
+                    { name, ...(key !== name && { key }), variantCount: ids.size },
+                    historicalReports.filter(({ lineId }) => lineId !== null && ids.has(lineId)),
                     stationNames,
                     now,
                     () => (cityProfile ??= this.getCityProfile(now))
@@ -207,8 +197,7 @@ export class InsightsService {
     }
 
     private async buildLineInsights(
-        lineName: string,
-        variantCount: number,
+        line: LineInsights['line'],
         historicalReports: Array<{ timestamp: Date; stationId: string }>,
         stationNames: Stations,
         now: Date,
@@ -255,7 +244,7 @@ export class InsightsService {
 
         const total = historicalReports.length
         return lineInsightsSchema.parse({
-            line: { name: lineName, variantCount },
+            line,
             profile: {
                 source: profileUsesCityFallback ? 'city_reports' : 'line_reports',
                 metric: { name: 'report_count', range: profileRange },
