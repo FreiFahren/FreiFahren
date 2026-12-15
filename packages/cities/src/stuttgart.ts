@@ -74,6 +74,10 @@ export const STUTTGART: CityConfig = {
         clipToMapBounds: true,
     },
     seed: {
+        transportModeRules: [
+            { route: 'light_rail', mode: 'stadtbahn' },
+            { route: 'tram', mode: 'stadtbahn' },
+        ],
         adminLevel: '^6$',
         operators: ['Stuttgarter Straßenbahnen AG', 'SSB AG', 'DB Regio'],
         routeTypePriority: ['light_rail', 'tram', 'bus'],

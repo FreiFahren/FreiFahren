@@ -24,6 +24,7 @@ export const seedLinesFromRelations = async (
         id: v.id,
         name: v.ref,
         type: v.type,
+        transportMode: v.transportMode,
         isCircular: v.isCircular,
         color: v.color,
     }))
@@ -40,7 +41,7 @@ export const seedLinesFromRelations = async (
     // Idempotent and offline, and the D1 driver (used by the test runtime) has no BEGIN/COMMIT and
     // A low bound-parameter ceiling. Upsert instead of TRUNCATE CASCADE so reports referencing
     // Existing lines survive a re-seed.
-    for (const batch of chunkRowsForInsert(lineRecords, 5)) {
+    for (const batch of chunkRowsForInsert(lineRecords, 6)) {
         await db
             .insert(lines)
             .values(batch)
@@ -49,6 +50,7 @@ export const seedLinesFromRelations = async (
                 set: {
                     name: sql`excluded.name`,
                     type: sql`excluded.type`,
+                    transportMode: sql`excluded.transport_mode`,
                     isCircular: sql`excluded.is_circular`,
                     color: sql`excluded.color`,
                 },

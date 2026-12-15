@@ -45,6 +45,7 @@ type Line = {
     id: LineId
     name: LineRow['name']
     type: LineRow['type']
+    transportMode: NonNullable<LineRow['transportMode']>
     isCircular: LineRow['isCircular']
     color: LineRow['color']
     stations: StationId[]

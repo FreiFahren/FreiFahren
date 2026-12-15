@@ -47,6 +47,11 @@ export const KARLSRUHE: CityConfig = {
         clipToMapBounds: true,
     },
     seed: {
+        transportModeRules: [
+            { route: 'light_rail', mode: 'stadtbahn' },
+            { route: 'train', operator: 'Albtal-Verkehrs-Gesellschaft mbH', mode: 'stadtbahn' },
+            { route: 'tram', refPattern: '^S[0-9]+$', mode: 'stadtbahn' },
+        ],
         adminLevel: '^6$',
         operators: [
             'Verkehrsbetriebe Karlsruhe GmbH',

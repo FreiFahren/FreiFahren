@@ -42,6 +42,7 @@ export const DUESSELDORF: CityConfig = {
         clipToMapBounds: true,
     },
     seed: {
+        transportModeRules: [{ route: 'subway', mode: 'stadtbahn' }],
         adminLevel: '^6$',
         operators: ['Rheinbahn', 'Rheinbahn;DVG', 'DB Regio NRW', 'Regiobahn'],
         // The S-Bahn lines run on to Köln, Essen and Wuppertal; those stops are left out.

@@ -42,7 +42,7 @@ const extractRouteRelations = (elements: OsmElement[]): OsmRelation[] => {
     return out
 }
 
-// Snapshots keep raw OSM tags; every transform downstream reads `route` as the app's route type.
+// Station and geometry transforms use aliases. Line variants also need the original service tags.
 const normalizeRouteTypes = (elements: OsmElement[]): OsmElement[] =>
     elements.map((element) => {
         if (element.type !== 'relation' || element.tags?.route === undefined) return element
@@ -102,8 +102,8 @@ const pruneOrphanStations = async (db: DbConnection): Promise<void> => {
 
 export const seedBaseData = async (db: DbConnection) => {
     logger.info('[seed] Loading bundled stations snapshot...')
-    const rawStationElements = normalizeRouteTypes(await loadSnapshot<OsmElement[]>('stations'))
-    const stationElements = filterStationElementsToBounds(rawStationElements)
+    const rawStationElements = await loadSnapshot<OsmElement[]>('stations')
+    const stationElements = filterStationElementsToBounds(normalizeRouteTypes(rawStationElements))
     logger.info(`[seed]   ${rawStationElements.length} elements → ${stationElements.length} within city service area`)
 
     logger.info('[seed] Loading bundled route geometries snapshot...')
@@ -114,7 +114,7 @@ export const seedBaseData = async (db: DbConnection) => {
     const { nodeIdToStationId, stationCoordinates } = await seedStationsFromElements(db, stationElements)
 
     logger.info('[seed] Seeding lines...')
-    const routeRelations = extractRouteRelations(stationElements)
+    const routeRelations = extractRouteRelations(rawStationElements)
     const variants = await seedLinesFromRelations(db, routeRelations, nodeIdToStationId)
 
     logger.info('[seed] Pruning orphan stations...')

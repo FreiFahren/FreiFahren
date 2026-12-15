@@ -66,6 +66,7 @@ export const COLOGNE: CityConfig = {
         clipToMapBounds: true,
     },
     seed: {
+        transportModeRules: [{ route: 'tram', mode: 'stadtbahn' }],
         adminLevel: '^6$',
         operators: ['KVB', 'KVB;SWB', 'DB Regio NRW'],
         // The S6 runs on to Düsseldorf and Essen; those stops belong to Düsseldorf.

@@ -1,4 +1,4 @@
-import { ROUTE_TYPES } from '@freifahren/cities'
+import { ROUTE_TYPES, TRANSPORT_MODES } from '@freifahren/cities'
 import { z } from 'zod'
 
 import { Env } from '../../app-env'
@@ -18,6 +18,7 @@ const linesResponseSchema = z.array(
         id: z.string(),
         name: z.string(),
         type: z.enum(ROUTE_TYPES),
+        transportMode: z.enum(TRANSPORT_MODES),
         isCircular: z.boolean(),
         color: z.string(),
         stations: z.array(z.string()),

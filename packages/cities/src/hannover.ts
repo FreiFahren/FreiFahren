@@ -65,6 +65,10 @@ export const HANNOVER: CityConfig = {
         clipToMapBounds: true,
     },
     seed: {
+        transportModeRules: [
+            { route: 'light_rail', mode: 'stadtbahn' },
+            { route: 'tram', mode: 'stadtbahn' },
+        ],
         // The city sits at admin level 8 inside Region Hannover (6).
         adminLevel: '^8$',
         operators: ['ÜSTRA', 'Transdev Hannover GmbH', 'DB Regio AG Nord'],

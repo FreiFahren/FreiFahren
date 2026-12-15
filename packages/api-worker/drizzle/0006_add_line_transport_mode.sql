@@ -1,0 +1,1 @@
+ALTER TABLE `lines` ADD `transport_mode` text;

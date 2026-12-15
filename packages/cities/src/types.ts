@@ -7,6 +7,10 @@ export const ROUTE_TYPES = ['subway', 'tram', 'light_rail', 'train', 'bus'] as c
 
 export type RouteType = (typeof ROUTE_TYPES)[number]
 
+/** Rider-facing services in picker order. Route types remain the input for map styling. */
+export const TRANSPORT_MODES = ['subway', 's_bahn', 'stadtbahn', 'tram', 'bus', 'train'] as const
+export type TransportMode = (typeof TRANSPORT_MODES)[number]
+
 /** `[longitude, latitude]` — GeoJSON/MapLibre order. */
 export type LngLat = readonly [number, number]
 
@@ -54,6 +58,13 @@ export interface CitySeedConfig {
      * operator filter still decides which of those relations are seeded.
      */
     osmRouteTypeAliases?: Readonly<Record<string, RouteType>>
+    /** Rider-facing service, matched against the original OSM route before aliases collapse it. */
+    transportModeRules?: readonly {
+        route: RouteType
+        operator?: string
+        refPattern?: string
+        mode: TransportMode
+    }[]
     /**
      * Optional per-route-type regex a line's `ref` must match to be seeded.
      * Route types absent from this map include every ref. Used to scope bus

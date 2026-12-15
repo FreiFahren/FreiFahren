@@ -72,6 +72,7 @@ export class TransitNetworkDataService {
                 lineId: lines.id,
                 lineName: lines.name,
                 lineType: lines.type,
+                transportMode: lines.transportMode,
                 lineIsCircular: lines.isCircular,
                 lineColor: lines.color,
                 stationId: lineStations.stationId,
@@ -80,6 +81,12 @@ export class TransitNetworkDataService {
             .leftJoin(lineStations, eq(lineStations.lineId, lines.id))
             .orderBy(asc(lines.id), asc(lineStations.order))
 
+        // Imports retain retired ids for historical reports. Prefer the active variant's mode
+        // For legacy rows, matching both name and type because a bus and tram can share a ref.
+        const modes = new Map<string, Line['transportMode']>()
+        for (const row of joinedRows) {
+            if (row.transportMode) modes.set(`${row.lineType}:${row.lineName}`, row.transportMode)
+        }
         const byId = new Map<string, Line>()
         for (const row of joinedRows) {
             let line = byId.get(row.lineId)
@@ -88,6 +95,10 @@ export class TransitNetworkDataService {
                     id: row.lineId,
                     name: row.lineName,
                     type: row.lineType,
+                    transportMode:
+                        row.transportMode ??
+                        modes.get(`${row.lineType}:${row.lineName}`) ??
+                        (row.lineType === 'light_rail' ? 's_bahn' : row.lineType),
                     isCircular: row.lineIsCircular,
                     color: row.lineColor,
                     stations: [],

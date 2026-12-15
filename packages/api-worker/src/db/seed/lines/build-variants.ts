@@ -1,5 +1,15 @@
+import type { TransportMode } from '@freifahren/cities'
+
 import { logger } from '../../../common/logger'
-import { ROUTE_TYPE_PRIORITY, isSeedLineRefIncluded, resolveLineColor, seedLineRef, type RouteType } from '../config'
+import {
+    ROUTE_TYPE_PRIORITY,
+    isSeedLineRefIncluded,
+    resolveLineColor,
+    resolveTransportMode,
+    toSeedRouteType,
+    seedLineRef,
+    type RouteType,
+} from '../config'
 import type { OsmRelation } from '../stations/overpass'
 
 export interface LineVariant {
@@ -9,6 +19,7 @@ export interface LineVariant {
     ref: string
     /** Transport type derived from the OSM `route` tag, restricted to the configured set. */
     type: RouteType
+    transportMode: TransportMode
     /** Hex color written to `lines.color`; segments inherit it. */
     color: string
     stationIds: string[]
@@ -16,14 +27,7 @@ export interface LineVariant {
     isCircular: boolean
 }
 
-interface RawVariant {
-    ref: string
-    type: RouteType
-    color: string
-    osmRelationId: number
-    stationIds: string[]
-    isCircular: boolean
-}
+type RawVariant = Omit<LineVariant, 'id'>
 
 const isRouteType = (value: string | undefined): value is RouteType =>
     value !== undefined && (ROUTE_TYPE_PRIORITY as readonly string[]).includes(value)
@@ -122,16 +126,16 @@ export const buildLineVariants = (relations: OsmRelation[], nodeIdToStationId: M
             skippedNoRef++
             continue
         }
-        if (!isRouteType(tags.route)) {
+        const type = toSeedRouteType(tags.route ?? '')
+        if (!isRouteType(type)) {
             skippedUnknownType++
             continue
         }
-        const type: RouteType = tags.route
 
         // Re-apply the ref filtering the Overpass discovery already did, now that
-        // the route type is known, so an over-complete snapshot — a ref shared
-        // across route types, or one fetched before the patterns existed — can't
-        // widen the seeded network.
+        // The route type is known, so an over-complete snapshot — a ref shared
+        // Across route types, or one fetched before the patterns existed — can't
+        // Widen the seeded network.
         if (!isSeedLineRefIncluded(ref, type)) {
             skippedRefPattern++
             continue
@@ -149,7 +153,8 @@ export const buildLineVariants = (relations: OsmRelation[], nodeIdToStationId: M
         }
 
         const color = resolveLineColor({ type, ref, tags })
-        raw.push({ ref, type, color, osmRelationId: rel.id, stationIds, isCircular })
+        const transportMode = resolveTransportMode({ type, ref, tags })
+        raw.push({ ref, type, transportMode, color, osmRelationId: rel.id, stationIds, isCircular })
     }
 
     logger.info(
@@ -183,29 +188,13 @@ export const buildLineVariants = (relations: OsmRelation[], nodeIdToStationId: M
 
         if (filtered.length === 1) {
             const v = filtered[0]
-            result.push({
-                id: assignVariantId(ref, null),
-                ref,
-                type: v.type,
-                color: v.color,
-                stationIds: v.stationIds,
-                osmRelationId: v.osmRelationId,
-                isCircular: v.isCircular,
-            })
+            result.push({ ...v, id: assignVariantId(ref, null) })
             const ringLabel = v.isCircular ? ' [circular]' : ''
             logger.info(`[seed:lines] ${ref} → 1 variant (${v.stationIds.length} stations${ringLabel})`)
         } else {
             const suffixes = filtered.map((_, i) => suffixFor(i))
             filtered.forEach((v, i) => {
-                result.push({
-                    id: assignVariantId(ref, suffixes[i]),
-                    ref,
-                    type: v.type,
-                    color: v.color,
-                    stationIds: v.stationIds,
-                    osmRelationId: v.osmRelationId,
-                    isCircular: v.isCircular,
-                })
+                result.push({ ...v, id: assignVariantId(ref, suffixes[i]) })
             })
             const summary = filtered
                 .map((v, i) => `${assignVariantId(ref, suffixes[i])}=${v.stationIds.length}${v.isCircular ? '*' : ''}`)

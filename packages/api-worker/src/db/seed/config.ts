@@ -10,6 +10,7 @@ import {
     type CityConfig,
     type CitySeedConfig,
     type RouteType,
+    type TransportMode,
 } from '@freifahren/cities'
 
 // The seed pipeline runs as a single-city process. The city is selected via the
@@ -77,6 +78,19 @@ export const isSeedLineRefIncluded = (ref: string, routeType?: string): boolean 
     if (isExcludedLineRef(ref, CITY.seed.excludeLineRefPatterns)) return false
     const pattern = routeType !== undefined ? ROUTE_REF_PATTERNS[routeType as RouteType] : undefined
     return pattern === undefined || new RegExp(pattern).test(ref)
+}
+
+export const resolveTransportMode = (
+    { type, ref, tags }: { type: RouteType; ref: string; tags: Record<string, string | undefined> },
+    seed: CitySeedConfig = CITY.seed
+): TransportMode => {
+    const rule = seed.transportModeRules?.find(
+        ({ route, operator, refPattern }) =>
+            route === tags.route &&
+            (operator === undefined || tags.operator?.split(';').some((name) => name.trim() === operator) === true) &&
+            (refPattern === undefined || new RegExp(refPattern).test(ref))
+    )
+    return rule?.mode ?? (type === 'light_rail' ? 's_bahn' : type)
 }
 
 // Segments inherit their line's color. Apply operator branding before reading map tags.
