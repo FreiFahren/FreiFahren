@@ -5,6 +5,7 @@ export const NAMESPACE = 'settings';
 i18n.addResourceBundle('en', NAMESPACE, {
   title: 'Settings',
   open: 'Open settings',
+  openFiltered: 'Open settings, line filter active',
   close: 'Close',
   // hub menu
   contact: 'Contact us',
@@ -24,6 +25,7 @@ i18n.addResourceBundle('en', NAMESPACE, {
 i18n.addResourceBundle('de', NAMESPACE, {
   title: 'Einstellungen',
   open: 'Einstellungen öffnen',
+  openFiltered: 'Einstellungen öffnen, Linienfilter aktiv',
   close: 'Schließen',
   // hub menu
   contact: 'Kontaktiere uns',

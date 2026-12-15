@@ -1,7 +1,18 @@
+import { availableTransportModes } from '@/lib/transport-modes';
 import { describe, expect, it } from 'vitest';
 
 import type { Line, Segments } from '../src/api/transit';
 import { buildLineLabels, contrastTextColor } from '../src/components/map/line-labels';
+import { mapLineVisibility } from '../src/components/map/line-visibility';
+
+function filterLineVisibility(
+  segments: Segments,
+  lines: Line[],
+  hidden: Set<Line['transportMode']>,
+) {
+  const visible = mapLineVisibility(lines, hidden);
+  return { lines: visible.lines, segments: visible.filterSegments(segments) };
+}
 
 function line(
   id: string,
@@ -52,7 +63,91 @@ function labels(lines: Line[], secondaryModes = new Set<string>()) {
   }));
 }
 
+describe('map line groups', () => {
+  it('lists only distinct groups present in the line data', () => {
+    const lines = [
+      line('5-a', '#7DAD4C', [], 'light_rail', 'stadtbahn'),
+      line('5-b', '#7DAD4C', [], 'tram', 'stadtbahn'),
+      line('S5', '#007734', [], 'light_rail'),
+    ];
+    expect(availableTransportModes(lines)).toEqual(['s_bahn', 'stadtbahn']);
+  });
+
+  it('groups Stuttgart line 10 with Stadtbahn lines for visibility and zoom', () => {
+    const lines = [
+      line('10', '#000000', ['a', 'b'], 'tram', 'stadtbahn'),
+      line('U1', '#000000', ['b', 'c'], 'light_rail', 'stadtbahn'),
+      line('42', '#ff0000', ['a', 'c'], 'bus'),
+    ];
+    expect(availableTransportModes(lines)).toEqual(['stadtbahn', 'bus']);
+    const visible = mapLineVisibility(lines, new Set(['bus']));
+    expect(visible.lines.map((l) => l.id)).toEqual(['10', 'U1']);
+    expect(visible.secondaryModes.size).toBe(0);
+    const hidden = mapLineVisibility(lines, new Set(['stadtbahn']));
+    expect(hidden.filterSegments(segmentsFor(lines))).toEqual(segmentsFor([lines[2]]));
+  });
+
+  it.each([true, false])(
+    'keeps only known visible segments with buses hidden (bus metadata present: %s)',
+    (hasBusMetadata) => {
+      const subway = line('U1', '#007734', ['a', 'b']);
+      const bus = line('M29', '#7DAD4C', ['a', 'b'], 'bus');
+      const segments = segmentsFor([subway, bus, line('U2', '#16683D', ['a', 'b'])]);
+      const lines = hasBusMetadata ? [subway, bus] : [subway];
+
+      const visible = filterLineVisibility(segments, lines, new Set(['bus']));
+      expect(visible.lines).toEqual([subway]);
+      expect(visible.segments.features).toEqual(segments.features.slice(0, 1));
+    },
+  );
+
+  it('hides all segments when a mode is hidden and line metadata is empty', () => {
+    const segments = segmentsFor([line('U1', '#007734', ['a', 'b'])]);
+
+    expect(filterLineVisibility(segments, [], new Set(['train'])).segments.features).toEqual([]);
+  });
+
+  it.each([true, false])(
+    'returns the original segments and lines with no modes hidden (metadata present: %s)',
+    (hasMetadata) => {
+      const subway = line('U1', '#007734', ['a', 'b']);
+      const segments = segmentsFor([subway]);
+      const lines = hasMetadata ? [subway] : [];
+
+      const visible = filterLineVisibility(segments, lines, new Set());
+      expect(visible.segments).toBe(segments);
+      expect(visible.lines).toBe(lines);
+    },
+  );
+});
+
 describe('buildLineLabels', () => {
+  it('centers the remaining badge across the full track after filtering an overlapping group', () => {
+    const lines = [
+      line('U1', '#7DAD4C', ['b', 'c'], 'light_rail', 'stadtbahn'),
+      line('S1', '#007734', ['a', 'b', 'c', 'd'], 'light_rail'),
+    ];
+    const segments = segmentsFor(lines);
+    expect(filterLineVisibility(segments, lines, new Set()).segments).toBe(segments);
+    const visible = filterLineVisibility(segments, lines, new Set(['stadtbahn']));
+    expect(visible.lines).toEqual([lines[1]]);
+    expect(visible.segments.features).toEqual(segments.features.slice(1));
+
+    const badges = buildLineLabels(visible.segments, visible.lines, new Set()).features;
+    expect(badges).toHaveLength(1);
+    expect(badges[0]).toMatchObject({
+      properties: { label: 'S1', dx: 0 },
+      geometry: {
+        coordinates: [
+          [0, 0],
+          [1, 0],
+          [2, 0],
+          [3, 0],
+        ],
+      },
+    });
+  });
+
   it('labels a line once along its whole length', () => {
     const result = labels([line('U1', '#7DAD4C', ['a', 'b', 'c', 'd'])]);
 

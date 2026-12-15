@@ -1,4 +1,4 @@
-import type { RouteType } from '@freifahren/cities';
+import type { RouteType, TransportMode } from '@freifahren/cities';
 import type { LocationDiagnostics } from '@/components/report/report-location';
 import type {
   ReportTurnstileCompletedEvent,
@@ -89,6 +89,9 @@ type AnalyticsEvents = {
   };
   screenshot_taken: Record<string, never>;
   map_centered_on_user: Record<string, never>;
+  line_filter_opened: { hidden_count: number };
+  line_filter_changed: { group: TransportMode; visible: boolean; hidden_count: number };
+  line_filter_reset: { hidden_count: number };
   risk_layer_toggled: { to: SuperProperties['map_layer'] };
   contribute_modal_opened: { source: ContributeSource };
   contribute_method_viewed: { method: 'stripe' | 'bank_transfer' };

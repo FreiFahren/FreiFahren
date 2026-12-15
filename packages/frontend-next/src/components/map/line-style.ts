@@ -5,32 +5,25 @@ import type {
 import type { FeatureCollection, LineString, Point } from 'geojson';
 
 import { useReports } from '@/api/reports';
-import {
-  type Line,
-  type SegmentProperties,
-  useLines,
-  useSegments,
-  useStations,
-} from '@/api/transit';
+import { type SegmentProperties, useLines, useSegments, useStations } from '@/api/transit';
+import { useHiddenLineGroups } from '@/hooks/useRiskLayer';
 import { currentCity } from '@/lib/city';
-import { availableTransportModes } from '@/lib/transport-modes';
 
+import { mapLineVisibility } from './line-visibility';
 import { stationLabel, type StationLabel } from './station-labels';
 
 // Per-segment tier flags read by the paint expressions below. `reported` (an active report on the
-// line) forces it visible and heavier so a report marker never floats over a hidden line.
+// line) keeps a selected service prominent even at low zoom.
 export type TypedSegmentProperties = SegmentProperties & {
   secondary: boolean;
   reported: boolean;
 };
 export type TypedSegments = FeatureCollection<LineString, TypedSegmentProperties>;
 
-// Keep rapid transit prominent. In a surface-only selection the first mode in picker
-// order takes its place, so the last mode left is always fully visible and tappable.
-export function secondaryModesOf(lines: Line[]) {
-  const modes = availableTransportModes(lines);
-  const surface = modes.filter((mode) => mode === 'tram' || mode === 'bus');
-  return new Set<string>(surface.length === modes.length ? surface.slice(1) : surface);
+function useVisibleLines() {
+  const { data: lines } = useLines();
+  const hidden = useHiddenLineGroups();
+  return mapLineVisibility(lines ?? [], hidden);
 }
 
 /** Line and station ids with an active report, from the same last-hour window as the markers. */
@@ -47,10 +40,10 @@ function useReportedIds(): { lines: Set<string>; stations: Set<string> } {
 }
 
 export function useMapLineVisibility() {
-  const { data: lines = [] } = useLines();
   const { data: segments } = useSegments();
+  const { lines, secondaryModes, filterSegments } = useVisibleLines();
   if (!segments) return undefined;
-  return { lines, segments, secondaryModes: secondaryModesOf(lines) };
+  return { lines, secondaryModes, segments: filterSegments(segments) };
 }
 
 /** Segments tagged with their tier flags for the line layers; `undefined` until segments load. */
@@ -60,14 +53,16 @@ export function useTypedSegments(): TypedSegments | undefined {
   if (!visible) return undefined;
 
   const { secondaryModes } = visible;
-  const modeById = new Map(visible.lines.map((line) => [line.id, line.transportMode]));
+  const secondaryIds = new Set(
+    visible.lines.filter((line) => secondaryModes.has(line.transportMode)).map((line) => line.id),
+  );
   return {
     ...visible.segments,
     features: visible.segments.features.map((feature) => ({
       ...feature,
       properties: {
         ...feature.properties,
-        secondary: secondaryModes.has(modeById.get(feature.properties.line) ?? ''),
+        secondary: secondaryIds.has(feature.properties.line),
         reported: reported.lines.has(feature.properties.line),
       },
     })),
@@ -86,20 +81,18 @@ export type StationPointProps = {
 /** Station points tagged for the fade; `undefined` until stations load. */
 export function useTrunkStationsGeoJSON(): FeatureCollection<Point, StationPointProps> | undefined {
   const { data: stations } = useStations();
-  const { data: lines } = useLines();
+  const { lines, ids, secondaryModes } = useVisibleLines();
   const reported = useReportedIds();
-
   if (!stations) return undefined;
 
-  const visible = lines ?? [];
-  const secondaryModes = secondaryModesOf(visible);
   const trunkKeyById = new Map<string, string>();
-  for (const line of visible)
+  for (const line of lines)
     if (!secondaryModes.has(line.transportMode)) trunkKeyById.set(line.id, line.key);
 
   const features: FeatureCollection<Point, StationPointProps>['features'] = [];
   for (const station of Object.values(stations)) {
-    const lineIds = station.lines;
+    const lineIds = ids ? station.lines.filter((id) => ids.has(id)) : station.lines;
+    if (ids && !lineIds.length) continue;
     const { trunkLineCount, labelTier, labelSortKey } = stationLabel(lineIds, trunkKeyById);
     features.push({
       type: 'Feature',
@@ -110,7 +103,7 @@ export function useTrunkStationsGeoJSON(): FeatureCollection<Point, StationPoint
       properties: {
         id: station.id,
         name: station.name,
-        trunk: !lines || trunkLineCount > 0,
+        trunk: !lines.length || trunkLineCount > 0,
         reported: reported.stations.has(station.id),
         labelTier,
         labelSortKey,

@@ -21,6 +21,7 @@ import { imprintUrl, privacyPolicyUrl } from '@/lib/privacy-policy';
 
 import { CitySwitcher } from './CitySwitcher';
 import { DetailCard } from './DetailCard';
+import { LineFilterButton } from './line-filter-button';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { NAMESPACE } from './SettingsButton.i18n';
 import { SocialLinks } from './SocialLinks';
@@ -79,6 +80,7 @@ export function SettingsCard({ onClose }: SettingsCardProps) {
       <div className="flex flex-col px-2">
         <LanguageSwitcher />
         <CitySwitcher />
+        <LineFilterButton />
         <InstallBanner settings />
         <a
           href={SHOP_URL}

@@ -9,6 +9,10 @@ i18n.addResourceBundle('en', NAMESPACE, {
   hideRiskLayer: 'Show line colours instead of risk',
   riskLow: 'Low',
   riskHigh: 'High',
+  filterLines: 'Filter lines',
+  all: 'All',
+  showAll: 'Show all',
+  visible: '{{count}} of {{total}}',
 });
 
 i18n.addResourceBundle('de', NAMESPACE, {
@@ -18,4 +22,8 @@ i18n.addResourceBundle('de', NAMESPACE, {
   hideRiskLayer: 'Linienfarben statt Risiko anzeigen',
   riskLow: 'Gering',
   riskHigh: 'Hoch',
+  filterLines: 'Linien filtern',
+  all: 'Alle',
+  showAll: 'Alle anzeigen',
+  visible: '{{count}} von {{total}}',
 });

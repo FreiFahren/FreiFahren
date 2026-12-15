@@ -1,3 +1,4 @@
+import type { TransportMode } from '@freifahren/cities';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { setSuperProperties, track } from '@/lib/analytics';
@@ -18,6 +19,8 @@ function readInitial(): Layer {
 }
 
 let layer = readInitial();
+// Mode selection lasts until reload.
+let hiddenGroups: ReadonlySet<TransportMode> = new Set();
 const listeners = new Set<() => void>();
 
 function setLayer(next: Layer) {
@@ -26,12 +29,38 @@ function setLayer(next: Layer) {
   safeLocalStorage.setItem(STORAGE_KEY, next);
   track('risk_layer_toggled', { to: next });
   setSuperProperties({ map_layer: next });
+  notify();
+}
+
+function notify() {
   for (const listener of listeners) listener();
 }
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+export function useHiddenLineGroups() {
+  return useSyncExternalStore(subscribe, () => hiddenGroups);
+}
+
+export function setLineGroupVisible(group: TransportMode, visible: boolean) {
+  const wasVisible = !hiddenGroups.has(group);
+  if (visible === wasVisible) return;
+  const next = new Set(hiddenGroups);
+  if (visible) next.delete(group);
+  else next.add(group);
+  hiddenGroups = next;
+  track('line_filter_changed', { group, visible, hidden_count: next.size });
+  notify();
+}
+
+export function resetLineFilter() {
+  if (!hiddenGroups.size) return;
+  track('line_filter_reset', { hidden_count: hiddenGroups.size });
+  hiddenGroups = new Set();
+  notify();
 }
 
 export function useRiskLayer(): { visible: boolean; toggle: () => void } {
