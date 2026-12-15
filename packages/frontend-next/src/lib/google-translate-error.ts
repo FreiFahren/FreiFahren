@@ -1,13 +1,59 @@
-import type { ErrorEvent } from '@sentry/react';
+import type { ErrorEvent, StackFrame } from '@sentry/react';
 
-// TE_20261209, in Sentry's oldest-first order. A new Translate build should
-// reach Sentry until we can verify its stack against the same reproduction.
-const pair = 'Bk@236:70 Dk@236:427 ';
-const lookup = 'Bk@236:70 Dk@236:401 ?@206:51 ?@199:39 ?@196:249';
-const translateStacks = new Set([
-  pair.repeat(22) + lookup + ' ?@199:68',
-  'Dk@236:427 ' + pair.repeat(22) + lookup,
-]);
+type DocumentFrame = StackFrame & { filename: string; lineno: number; colno: number };
+
+function isDocumentFrame(frame: StackFrame): frame is DocumentFrame {
+  const { filename, lineno, colno } = frame;
+  if (!filename?.startsWith(window.location.origin + '/') || !lineno || !colno) return false;
+  const path = filename.slice(window.location.origin.length).split(/[?#]/)[0];
+  return /^\/[\w/-]*$/.test(path) && !path.startsWith('/assets/');
+}
+
+// Translate renames these functions between builds. Both recurse on the same
+// minified line, then one calls a helper from an earlier column on that line.
+function hasTranslateRecursion(frames: DocumentFrame[]): boolean {
+  // The SDK lists the oldest calls first. Require at least 15 complete pairs
+  // before the call into Translate's anonymous protobuf helpers.
+  const helperStart = frames.findIndex((frame) => frame.function === '?');
+  const lastCall = helperStart - 1;
+  if (lastCall < 30) return false;
+  const helpers = frames.slice(helperStart);
+  if (helpers.length < 2 || helpers.length > 4) return false;
+
+  const [first, second] = frames;
+  const minifiedName = /^[a-zA-Z_$][\w$]{0,2}$/;
+  if (
+    !minifiedName.test(first.function ?? '') ||
+    !minifiedName.test(second.function ?? '') ||
+    first.function === second.function ||
+    first.colno === second.colno
+  ) {
+    return false;
+  }
+
+  for (let i = 0; i <= lastCall; i++) {
+    const frame = frames[i];
+    const expected = i % 2 === 0 ? first : second;
+    if (
+      frame.filename !== first.filename ||
+      frame.function !== expected.function ||
+      frame.lineno !== first.lineno
+    ) {
+      return false;
+    }
+    if (i === lastCall ? frame.colno >= expected.colno : frame.colno !== expected.colno) {
+      return false;
+    }
+  }
+
+  // After SPA navigation the helpers can point to a different document route.
+  return helpers.every(
+    (frame) =>
+      frame.function === '?' &&
+      frame.filename === helpers[0].filename &&
+      frame.lineno < first.lineno,
+  );
+}
 
 export function isGoogleTranslateOverflow(event: ErrorEvent): boolean {
   const exceptions = event.exception?.values;
@@ -24,20 +70,6 @@ export function isGoogleTranslateOverflow(event: ErrorEvent): boolean {
   )
     return false;
 
-  // Injected frames point to the original document, which can differ from
-  // the current route after SPA navigation. Never discard a bundle frame.
   const frames = error.stacktrace?.frames;
-  if (frames?.length !== 50) return false;
-  const source = frames[0].filename;
-  if (!source?.startsWith(window.location.origin + '/')) return false;
-  const path = source.slice(window.location.origin.length).split(/[?#]/)[0];
-  if (
-    path.includes('.') ||
-    path.startsWith('/assets/') ||
-    frames.some((f) => f.filename !== source)
-  )
-    return false;
-
-  const stack = frames.map((f) => `${f.function}@${f.lineno}:${f.colno}`).join(' ');
-  return translateStacks.has(stack);
+  return !!frames && frames.every(isDocumentFrame) && hasTranslateRecursion(frames);
 }
