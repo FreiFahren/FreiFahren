@@ -2,16 +2,13 @@ import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { type Report } from '@/api/reports';
-import { useLines } from '@/api/transit';
+import { compareLineOrder, useLines } from '@/api/transit';
 import { type LineFilter } from '@/components/report/ReportSelection.context';
 import { track } from '@/lib/analytics';
+import { distinctLines, linesForMode, modeForLine } from '@/lib/transport-modes';
 import { Route as StationsRoute } from '@/routes/reports/stations';
 
-import {
-  filterReportsByLine,
-  getReportLinesByType,
-  getSelectableReportLines,
-} from './report-line-filter';
+import { filterReportsByLine } from './report-line-filter';
 
 export function useReportLineFilter(reports: Report[] | undefined) {
   const navigate = useNavigate();
@@ -25,12 +22,11 @@ export function useReportLineFilter(reports: Report[] | undefined) {
 
   const activeLine = lines?.find((line) => line.name === lineName);
   const activeLineFilterOverride = lineFilterOverride;
-  let lineFilter: LineFilter = activeLine?.type ?? 'all';
+  let lineFilter: LineFilter = activeLine ? modeForLine(lines ?? [], activeLine.name, null) : 'all';
   if (activeLineFilterOverride && activeLineFilterOverride.lineName === lineName) {
     lineFilter = activeLineFilterOverride.value;
   }
-  const selectableLines = getSelectableReportLines(lines);
-  const visibleLines = getReportLinesByType(selectableLines, lineFilter);
+  const visibleLines = distinctLines(linesForMode(lines, lineFilter)).sort(compareLineOrder);
   // Ignore stale or cross-city deep links once the current city's lines have loaded.
   const filteredReports = filterReportsByLine(reports ?? [], lines, activeLine?.name);
 

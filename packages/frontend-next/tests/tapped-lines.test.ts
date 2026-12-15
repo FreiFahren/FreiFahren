@@ -10,6 +10,7 @@ const line = (id: string, name: string, type: Line['type']): Line => ({
   id,
   name,
   type,
+  transportMode: type === 'light_rail' ? 's_bahn' : type,
   isCircular: false,
   color: '#000000',
   stations: [],

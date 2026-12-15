@@ -1,3 +1,4 @@
+import type { TransportMode } from '@freifahren/cities';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import type { Feature, FeatureCollection, LineString } from 'geojson';
 
@@ -41,6 +42,7 @@ export type Line = {
   id: string;
   name: string;
   type: LineType;
+  transportMode: TransportMode;
   isCircular: boolean;
   color: string;
   stations: StationId[];

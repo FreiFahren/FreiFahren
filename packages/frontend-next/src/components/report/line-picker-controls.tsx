@@ -1,12 +1,14 @@
 import { useTranslation } from 'react-i18next';
 
+import { useLines } from '@/api/transit';
+import { MODE_NAMESPACE } from '@/lib/transport-modes.i18n';
+import { availableTransportModes } from '@/lib/transport-modes';
 import { LineBadge } from '@/components/transit/LineBadge';
 import { ToggleGroup, ToggleGroupItem } from '@freifahren/ui/toggle-group';
 import { cn } from '@freifahren/ui/cn';
 
 import { NAMESPACE } from './ReportForm.i18n';
 import { type LineFilter } from './ReportSelection.context';
-import { LINE_FILTERS } from './line-picker-config';
 import { SelectionButton } from './selection-button';
 
 export function ClearSelectionButton({
@@ -43,6 +45,9 @@ export function LineTypeTabs({
 }) {
   const { t } = useTranslation(NAMESPACE);
 
+  const { data: lines } = useLines();
+  const options: LineFilter[] = ['all', ...availableTransportModes(lines ?? [])];
+
   return (
     <ToggleGroup
       type="single"
@@ -51,15 +56,15 @@ export function LineTypeTabs({
       onValueChange={(nextValue) => {
         if (nextValue) onChange(nextValue as LineFilter);
       }}
-      className={cn('bg-surface-solid border-border max-w-full overflow-x-auto border', className)}
+      className={cn('bg-surface-solid border-border max-w-full flex-wrap border', className)}
     >
-      {LINE_FILTERS.map((option) => (
+      {options.map((option) => (
         <ToggleGroupItem
           key={option}
           value={option}
           className="text-muted-foreground data-[state=on]:bg-surface-elev data-[state=on]:text-foreground font-semibold tracking-wide uppercase"
         >
-          {t(option)}
+          {option === 'all' ? t('all') : t(option, { ns: MODE_NAMESPACE })}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

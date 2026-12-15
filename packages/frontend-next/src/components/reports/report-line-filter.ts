@@ -1,19 +1,5 @@
 import type { Report } from '@/api/reports';
-import { compareLineOrder, type Line, type LineType } from '@/api/transit';
-
-export type SelectableReportLine = { name: string; type: LineType };
-
-export function getSelectableReportLines(lines: Line[] | undefined): SelectableReportLine[] {
-  if (!lines) return [];
-  return [...new Map(lines.map((line) => [line.name, line])).values()].sort(compareLineOrder);
-}
-
-export function getReportLinesByType(
-  lines: SelectableReportLine[],
-  lineType: 'all' | LineType,
-): SelectableReportLine[] {
-  return lines.filter((line) => lineType === 'all' || line.type === lineType);
-}
+import type { Line } from '@/api/transit';
 
 export function filterReportsByLine(
   reports: Report[],

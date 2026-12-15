@@ -1,3 +1,4 @@
+import type { TransportMode } from '@freifahren/cities';
 import { createContext, useContext } from 'react';
 
 import type { LineType, Station } from '@/api/transit';
@@ -23,7 +24,7 @@ export function normalizedStationName(station: Station): string {
   return name;
 }
 
-export type LineFilter = 'all' | LineType;
+export type LineFilter = 'all' | TransportMode;
 
 export type ReportSelectionContextValue = {
   lineName: string | null;

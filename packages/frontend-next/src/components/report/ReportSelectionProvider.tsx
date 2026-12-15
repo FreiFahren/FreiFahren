@@ -1,14 +1,15 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import {
   compareLineOrder,
   type Line,
-  type LineType,
   resolveStationLineNames,
   type Station,
   useLines,
   useStations,
 } from '@/api/transit';
+import { distinctLines, linesForMode, modeForLine } from '@/lib/transport-modes';
+
 import {
   type LineFilter,
   ReportSelectionContext,
@@ -33,19 +34,10 @@ function stationsAlongLine(lines: Line[] | undefined, stations: StationMap, line
   return ordered;
 }
 
-function stationsByType(lines: Line[] | undefined, stations: StationMap, lineFilter: LineFilter) {
-  const typeByName = new Map<string, LineType>();
-  for (const line of lines ?? []) {
-    if (!typeByName.has(line.name)) typeByName.set(line.name, line.type);
-  }
+function stationsByMode(lines: Line[], stations: StationMap, lineFilter: LineFilter) {
+  const ids = new Set(lines.map((line) => line.id));
   return Object.values(stations ?? {})
-    .filter(
-      (station) =>
-        lineFilter === 'all' ||
-        resolveStationLineNames(station.lines, lines).some(
-          (name) => typeByName.get(name) === lineFilter,
-        ),
-    )
+    .filter((station) => lineFilter === 'all' || station.lines.some((id) => ids.has(id)))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -67,13 +59,11 @@ export function ReportSelectionProvider({
   const { data: lines } = useLines();
   const { data: stations } = useStations();
 
+  const modeLines = linesForMode(lines, lineFilter);
   const selectLine = (name: string | null) => {
     setLineName(name);
     setDirectionStationId(null);
-    if (name) {
-      const type = lines?.find((l) => l.name === name)?.type;
-      if (type) setLineFilter(type);
-    }
+    if (name) setLineFilter(modeForLine(modeLines, name, stationId));
   };
 
   // Clearing the station also clears the chosen line so the user starts fresh.
@@ -86,7 +76,10 @@ export function ReportSelectionProvider({
     }
     // A station served by a single line: pick that line so the user can skip the line step.
     const names = resolveStationLineNames(stations?.[id]?.lines ?? [], lines);
-    if (names.length === 1) selectLine(names[0]);
+    if (names.length === 1) {
+      setLineName(names[0]);
+      setLineFilter(modeForLine(lines ?? [], names[0], id));
+    }
   };
 
   const selectDirection = (id: string | null) => {
@@ -106,8 +99,7 @@ export function ReportSelectionProvider({
     const names = resolveStationLineNames(stations[initialStationId]?.lines ?? [], lines);
     if (names.length === 1) {
       setLineName(names[0]);
-      const type = lines.find((l) => l.name === names[0])?.type;
-      if (type) setLineFilter(type);
+      setLineFilter(modeForLine(lines ?? [], names[0], initialStationId));
     }
   }
 
@@ -117,25 +109,13 @@ export function ReportSelectionProvider({
     const initialLine = lines.find((line) => line.name === initialLineName);
     if (initialLine) {
       setLineName(initialLine.name);
-      setLineFilter(initialLine.type);
+      setLineFilter(modeForLine(lines, initialLine.name, initialStationId));
     }
   }
 
-  // One badge per line name (collapses per-direction variants), sorted by canonical order.
-  const typeByName = new Map<string, LineType>();
-  for (const line of lines ?? []) {
-    if (!typeByName.has(line.name)) typeByName.set(line.name, line.type);
-  }
-  const allLines = [...typeByName].map(([name, type]) => ({ name, type })).sort(compareLineOrder);
-
-  // Rebuilding and re-sorting ~1k stations on every keystroke is noticeable on slow phones.
-  const matchPool = useMemo(
-    () =>
-      lineName
-        ? stationsAlongLine(lines, stations, lineName)
-        : stationsByType(lines, stations, lineFilter),
-    [lines, stations, lineName, lineFilter],
-  );
+  const matchPool = lineName
+    ? stationsAlongLine(modeLines, stations, lineName)
+    : stationsByMode(modeLines, stations, lineFilter);
 
   const derivedStation = stationId ? stations?.[stationId] : undefined;
   const visibleStations = derivedStation ? [derivedStation] : matchPool;
@@ -143,15 +123,15 @@ export function ReportSelectionProvider({
   const derivedLineNames = derivedStation
     ? resolveStationLineNames(derivedStation.lines, lines)
     : null;
-  const visibleLines = allLines
-    .filter((l) => lineFilter === 'all' || l.type === lineFilter)
-    .filter((l) => !derivedLineNames || derivedLineNames.includes(l.name));
+  const visibleLines = distinctLines(
+    derivedStation ? modeLines.filter((line) => derivedStation.lines.includes(line.id)) : modeLines,
+  ).sort(compareLineOrder);
   const activeLineName = lineName ?? (derivedLineNames?.length === 1 ? derivedLineNames[0] : null);
 
   // Circular lines (e.g. the Ringbahn) loop back on themselves, so picking a terminus as a
   // "direction" is meaningless — leave directionOptions empty so the picker is skipped entirely.
   const selectedLineIsCircular =
-    activeLineName !== null && (lines ?? []).some((l) => l.name === activeLineName && l.isCircular);
+    activeLineName !== null && modeLines.some((l) => l.name === activeLineName && l.isCircular);
 
   // Direction picker exposes every endpoint reachable from the selected station along the
   // chosen line. If the station sits on a single variant we get the two termini of that variant;
@@ -161,7 +141,7 @@ export function ReportSelectionProvider({
   const directionOptions: Station[] = [];
   if (activeLineName && derivedStation && !selectedLineIsCircular) {
     const seen = new Set<string>();
-    for (const variant of lines ?? []) {
+    for (const variant of modeLines) {
       if (variant.name !== activeLineName) continue;
       if (!variant.stations.includes(derivedStation.id)) continue;
       if (variant.stations.length < 2) continue;
@@ -193,7 +173,11 @@ export function ReportSelectionProvider({
     stationQuery,
     directionStationId,
     selectLine,
-    setLineFilter,
+    setLineFilter: (filter) => {
+      if (lineName && !linesForMode(lines, filter).some((line) => line.name === lineName))
+        selectLine(null);
+      setLineFilter(filter);
+    },
     selectStation,
     setStationQuery,
     selectDirection,

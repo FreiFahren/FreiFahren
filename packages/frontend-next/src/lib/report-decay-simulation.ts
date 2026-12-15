@@ -16,6 +16,7 @@ export const FALLBACK_LINES: Line[] = [
     id: 'debug-line-a',
     name: 'A',
     type: 'subway',
+    transportMode: 'subway',
     isCircular: false,
     color: '#d63b3b',
     stations: [
@@ -33,6 +34,7 @@ export const FALLBACK_LINES: Line[] = [
     id: 'debug-line-b',
     name: 'B',
     type: 'subway',
+    transportMode: 'subway',
     isCircular: false,
     color: '#3b82f6',
     stations: ['debug-b0', 'debug-b1', 'debug-shared', 'debug-b2', 'debug-b3', 'debug-b4'],

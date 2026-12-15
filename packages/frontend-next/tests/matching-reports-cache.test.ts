@@ -40,6 +40,7 @@ const { requests, reports, lines, segments, failures, location } = vi.hoisted(()
         id: 'U8',
         name: 'U8',
         type: 'subway',
+        transportMode: 'subway',
         isCircular: false,
         color: '#fff',
         stations: ['kotti', 'moritzplatz', 'wittenau'],

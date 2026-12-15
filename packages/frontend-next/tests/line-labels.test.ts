@@ -3,14 +3,28 @@ import { describe, expect, it } from 'vitest';
 import type { Line, Segments } from '../src/api/transit';
 import { buildLineLabels, contrastTextColor } from '../src/components/map/line-labels';
 
-function line(id: string, color: string, stations: string[], type: Line['type'] = 'subway'): Line {
-  return { id, name: id.replace(/-.*/, ''), type, isCircular: false, color, stations };
+function line(
+  id: string,
+  color: string,
+  stations: string[],
+  type: Line['type'] = 'subway',
+  transportMode: Line['transportMode'] = type === 'light_rail' ? 's_bahn' : type,
+): Line {
+  return {
+    id,
+    name: id.replace(/-.*/, ''),
+    type,
+    transportMode,
+    isCircular: false,
+    color,
+    stations,
+  };
 }
 
 // Stations sit on a west-east row, one per letter, so a run's extent is readable from its ends.
 const x = (station: string) => station.charCodeAt(0) - 'a'.charCodeAt(0);
 
-function segmentsFor(lines: Line[]): Segments {
+function segmentsFor(lines: Pick<Line, 'id' | 'stations' | 'color'>[]): Segments {
   return {
     type: 'FeatureCollection',
     features: lines.flatMap((l) =>
