@@ -71,10 +71,25 @@ for (const city of selected) {
     console.log(`↓ ${city.slug}: ${osmUrl}`)
     // A .part file is only renamed after curl succeeds, so an interrupted download cannot be
     // mistaken for a cached source extract on the next build.
-    const dl = Bun.spawn(['curl', '-fSL', '--retry', '3', '--remove-on-error', '-o', partialSourcePbf, osmUrl], {
-      stdout: 'inherit',
-      stderr: 'inherit',
-    })
+    // Include interrupted transfers, which curl's default retry policy can miss.
+    const dl = Bun.spawn(
+      [
+        'curl',
+        '-fSL',
+        '--retry',
+        '3',
+        '--retry-all-errors',
+        '--retry-max-time',
+        '3600',
+        '--max-time',
+        '3600',
+        '--remove-on-error',
+        '-o',
+        partialSourcePbf,
+        osmUrl,
+      ],
+      { stdout: 'inherit', stderr: 'inherit' },
+    )
     if ((await dl.exited) !== 0) throw new Error(`OSM download failed for ${city.slug}`)
     await rename(partialSourcePbf, sourcePbf)
   }
