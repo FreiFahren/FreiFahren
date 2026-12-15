@@ -36,7 +36,7 @@ import {
 import { ReportSelectionProvider } from './ReportSelectionProvider';
 import { ReportActionFooter } from './report-action-footer';
 import { ReportSuccess } from './ReportSuccess';
-import { ClearSelectionButton, LineBadgePicker, LineTypeTabs } from './line-picker-controls';
+import { ClearSelectionButton, LineBadgePicker, TransportModeTabs } from './line-picker-controls';
 import { ReportVerifying } from './report-verifying';
 import { SelectionButton } from './selection-button';
 import { type ReportSelection, useReportSubmission } from './use-report-submission';
@@ -63,7 +63,7 @@ function LinePicker() {
           beside the heading, so sharing a row cuts off the last one. */}
       <div className="mb-3 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
         <SectionHeading hint={t('optional')}>{t('line')}</SectionHeading>
-        <LineTypeTabs value={lineFilter} onChange={setLineFilter} />
+        <TransportModeTabs value={lineFilter} onChange={setLineFilter} />
       </div>
 
       {lineName && (

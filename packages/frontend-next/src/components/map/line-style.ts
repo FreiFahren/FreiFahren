@@ -7,25 +7,15 @@ import type { FeatureCollection, LineString, Point } from 'geojson';
 import { useReports } from '@/api/reports';
 import {
   type Line,
-  LINE_TYPE_PRIORITY,
   type SegmentProperties,
   useLines,
   useSegments,
   useStations,
 } from '@/api/transit';
 import { currentCity } from '@/lib/city';
+import { availableTransportModes } from '@/lib/transport-modes';
 
 import { stationLabel, type StationLabel } from './station-labels';
-
-// A dense multi-modal network is unreadable if every line draws at full width/opacity at every
-// zoom. Rapid transit (the "trunk") stays visible; street-level surface modes (tram, bus, …) form a
-// "secondary" tier drawn faintly at the metro-area overview (a "we cover this" hint) and revealed
-// at full strength on a small zoom-in. The split is derived per city from LINE_TYPE_PRIORITY (see
-// secondaryTypesOf), so it adapts to whichever modes a city has.
-
-// Where rapid transit ends and surface modes begin. Anchored to tram so a lower-ranked mode (bus)
-// joins the surface tier automatically.
-const SURFACE_MIN_PRIORITY = LINE_TYPE_PRIORITY.tram;
 
 // Per-segment tier flags read by the paint expressions below. `reported` (an active report on the
 // line) forces it visible and heavier so a report marker never floats over a hidden line.
@@ -35,35 +25,12 @@ export type TypedSegmentProperties = SegmentProperties & {
 };
 export type TypedSegments = FeatureCollection<LineString, TypedSegmentProperties>;
 
-/**
- * The surface-mode types to hide at overview zoom for the current city. With rapid transit present,
- * every surface mode is secondary; an all-surface city (e.g. tram+bus) keeps its top mode as trunk.
- * Single-mode cities and types absent from the priority map hide nothing.
- */
-export function secondaryTypesOf(lines: Line[] | undefined): Set<string> {
-  const secondary = new Set<string>();
-  if (!lines) return secondary;
-
-  const priorities = LINE_TYPE_PRIORITY as Record<string, number | undefined>;
-  const priorityByType = new Map<string, number>();
-  for (const line of lines) {
-    const priority = priorities[line.type];
-    if (priority !== undefined) priorityByType.set(line.type, priority);
-  }
-  if (priorityByType.size < 2) return secondary;
-
-  const surface = [...priorityByType].filter(([, priority]) => priority >= SURFACE_MIN_PRIORITY);
-  const hasRapidTransit = [...priorityByType.values()].some((p) => p < SURFACE_MIN_PRIORITY);
-  // -Infinity ⇒ all surface modes hide; else the top surface mode stays trunk.
-  const trunkAnchor = hasRapidTransit ? -Infinity : Math.min(...surface.map(([, p]) => p));
-  for (const [type, priority] of surface) {
-    if (priority > trunkAnchor) secondary.add(type);
-  }
-  return secondary;
-}
-
-function useSecondaryTypes(): Set<string> {
-  return secondaryTypesOf(useLines().data);
+// Keep rapid transit prominent. In a surface-only selection the first mode in picker
+// order takes its place, so the last mode left is always fully visible and tappable.
+export function secondaryModesOf(lines: Line[]) {
+  const modes = availableTransportModes(lines);
+  const surface = modes.filter((mode) => mode === 'tram' || mode === 'bus');
+  return new Set<string>(surface.length === modes.length ? surface.slice(1) : surface);
 }
 
 /** Line and station ids with an active report, from the same last-hour window as the markers. */
@@ -79,25 +46,28 @@ function useReportedIds(): { lines: Set<string>; stations: Set<string> } {
   return { lines, stations };
 }
 
+export function useMapLineVisibility() {
+  const { data: lines = [] } = useLines();
+  const { data: segments } = useSegments();
+  if (!segments) return undefined;
+  return { lines, segments, secondaryModes: secondaryModesOf(lines) };
+}
+
 /** Segments tagged with their tier flags for the line layers; `undefined` until segments load. */
 export function useTypedSegments(): TypedSegments | undefined {
-  const { data: segments } = useSegments();
-  const { data: lines } = useLines();
-  const secondaryTypes = useSecondaryTypes();
+  const visible = useMapLineVisibility();
   const reported = useReportedIds();
+  if (!visible) return undefined;
 
-  if (!segments) return undefined;
-
-  const typeById = new Map<string, string>();
-  if (lines) for (const line of lines) typeById.set(line.id, line.type);
-
+  const { secondaryModes } = visible;
+  const modeById = new Map(visible.lines.map((line) => [line.id, line.transportMode]));
   return {
-    ...segments,
-    features: segments.features.map((feature) => ({
+    ...visible.segments,
+    features: visible.segments.features.map((feature) => ({
       ...feature,
       properties: {
         ...feature.properties,
-        secondary: secondaryTypes.has(typeById.get(feature.properties.line) ?? ''),
+        secondary: secondaryModes.has(modeById.get(feature.properties.line) ?? ''),
         reported: reported.lines.has(feature.properties.line),
       },
     })),
@@ -117,41 +87,37 @@ export type StationPointProps = {
 export function useTrunkStationsGeoJSON(): FeatureCollection<Point, StationPointProps> | undefined {
   const { data: stations } = useStations();
   const { data: lines } = useLines();
-  const secondaryTypes = useSecondaryTypes();
   const reported = useReportedIds();
 
   if (!stations) return undefined;
 
+  const visible = lines ?? [];
+  const secondaryModes = secondaryModesOf(visible);
   const trunkNameById = new Map<string, string>();
-  if (lines)
-    for (const line of lines)
-      if (!secondaryTypes.has(line.type)) trunkNameById.set(line.id, line.name);
-  const linesLoaded = Boolean(lines);
+  for (const line of visible)
+    if (!secondaryModes.has(line.transportMode)) trunkNameById.set(line.id, line.name);
 
-  return {
-    type: 'FeatureCollection',
-    features: Object.values(stations).map((station) => {
-      const { trunkLineCount, labelTier, labelSortKey } = stationLabel(
-        station.lines,
-        trunkNameById,
-      );
-      return {
-        type: 'Feature',
-        geometry: {
-          type: 'Point',
-          coordinates: [station.coordinates.longitude, station.coordinates.latitude],
-        },
-        properties: {
-          id: station.id,
-          name: station.name,
-          trunk: linesLoaded ? trunkLineCount > 0 : true,
-          reported: reported.stations.has(station.id),
-          labelTier,
-          labelSortKey,
-        },
-      };
-    }),
-  };
+  const features: FeatureCollection<Point, StationPointProps>['features'] = [];
+  for (const station of Object.values(stations)) {
+    const lineIds = station.lines;
+    const { trunkLineCount, labelTier, labelSortKey } = stationLabel(lineIds, trunkNameById);
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [station.coordinates.longitude, station.coordinates.latitude],
+      },
+      properties: {
+        id: station.id,
+        name: station.name,
+        trunk: !lines || trunkLineCount > 0,
+        reported: reported.stations.has(station.id),
+        labelTier,
+        labelSortKey,
+      },
+    });
+  }
+  return { type: 'FeatureCollection', features };
 }
 
 // The secondary tier is drawn faintly (SECONDARY_MIN_OPACITY) from the city's overview zoom and

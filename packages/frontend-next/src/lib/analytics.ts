@@ -1,3 +1,4 @@
+import type { RouteType } from '@freifahren/cities';
 import type { LocationDiagnostics } from '@/components/report/report-location';
 import type {
   ReportTurnstileCompletedEvent,
@@ -118,7 +119,7 @@ type AnalyticsEvents = {
   reports_line_filter_used: {
     action: 'opened' | 'selected' | 'cleared';
     line_id: string | null;
-    line_type: 'subway' | 'light_rail' | 'tram' | 'bus' | null;
+    line_type: RouteType | null;
   };
   reports_tab_selected: { tab: 'summary' | 'lines' | 'reports' };
   report_row_selected: {

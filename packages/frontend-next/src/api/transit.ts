@@ -1,4 +1,4 @@
-import type { TransportMode } from '@freifahren/cities';
+import { TRANSPORT_MODES, type RouteType, type TransportMode } from '@freifahren/cities';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import type { Feature, FeatureCollection, LineString } from 'geojson';
 
@@ -17,31 +17,22 @@ type StationResponse = {
 export type Station = StationResponse & { id: StationId };
 export type Stations = Record<StationId, Station>;
 
-export type LineType = 'subway' | 'light_rail' | 'tram' | 'bus';
-
-// Display ordering for line types (U-Bahn → S-Bahn → Tram → Bus).
-export const LINE_TYPE_PRIORITY: Record<LineType, number> = {
-  subway: 0,
-  light_rail: 1,
-  tram: 2,
-  bus: 3,
-};
-
-// Canonical display order: U-Bahn → S-Bahn → Tram, then ascending within a group (U1 before U9).
 export function compareLineOrder(
-  a: { name: string; type?: LineType },
-  b: { name: string; type?: LineType },
+  a: Pick<Line, 'name' | 'transportMode'>,
+  b: Pick<Line, 'name' | 'transportMode'>,
 ): number {
-  if (a.type && b.type && LINE_TYPE_PRIORITY[a.type] !== LINE_TYPE_PRIORITY[b.type]) {
-    return LINE_TYPE_PRIORITY[a.type] - LINE_TYPE_PRIORITY[b.type];
-  }
-  return parseInt(a.name.replace(/\D/g, ''), 10) - parseInt(b.name.replace(/\D/g, ''), 10);
+  return (
+    TRANSPORT_MODES.indexOf(a.transportMode) - TRANSPORT_MODES.indexOf(b.transportMode) ||
+    Number.parseInt(a.name.replace(/\D/g, ''), 10) -
+      Number.parseInt(b.name.replace(/\D/g, ''), 10) ||
+    a.name.localeCompare(b.name)
+  );
 }
 
 export type Line = {
   id: string;
   name: string;
-  type: LineType;
+  type: RouteType;
   transportMode: TransportMode;
   isCircular: boolean;
   color: string;

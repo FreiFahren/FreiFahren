@@ -43,8 +43,8 @@ function segmentsFor(lines: Pick<Line, 'id' | 'stations' | 'color'>[]): Segments
   };
 }
 
-function labels(lines: Line[], secondaryTypes = new Set<string>()) {
-  return buildLineLabels(segmentsFor(lines), lines, secondaryTypes).features.map((f) => ({
+function labels(lines: Line[], secondaryModes = new Set<string>()) {
+  return buildLineLabels(segmentsFor(lines), lines, secondaryModes).features.map((f) => ({
     ...f.properties,
     from: f.geometry.coordinates[0][0],
     to: f.geometry.coordinates[f.geometry.coordinates.length - 1][0],

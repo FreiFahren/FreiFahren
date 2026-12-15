@@ -53,7 +53,7 @@ type Badge = Omit<LineLabelProperties, 'dx'>;
 const uniqueNames = (lines: Line[]) => [...new Set(lines.map((line) => line.name))];
 
 /** One badge per colour, for `lines` in display order. */
-function badgesFor(lines: Line[], secondaryTypes: Set<string>): Badge[] {
+function badgesFor(lines: Line[], secondaryModes: Set<string>): Badge[] {
   const byColor = new Map<string, Line[]>();
   for (const line of lines) {
     const group = byColor.get(line.color);
@@ -71,7 +71,7 @@ function badgesFor(lines: Line[], secondaryTypes: Set<string>): Badge[] {
     const hidden =
       names.length - shown.length + (index === MAX_BADGES_PER_RUN - 1 ? unbadged.length : 0);
     if (hidden > 0) shown.push(`+${hidden}`);
-    const secondary = group.every((line) => secondaryTypes.has(line.type));
+    const secondary = group.every((line) => secondaryModes.has(line.transportMode));
     return {
       label: shown.join(' '),
       color,
@@ -98,7 +98,7 @@ function rowOffsets(badges: Badge[]): number[] {
 export function buildLineLabels(
   segments: Segments,
   lines: Line[],
-  secondaryTypes: Set<string>,
+  secondaryModes: Set<string>,
 ): LineLabels {
   const lineById = new Map(lines.map((line) => [line.id, line]));
   const orderById = new Map(lines.map((line, index) => [line.id, index]));
@@ -132,7 +132,7 @@ export function buildLineLabels(
       .map((id) => lineById.get(id))
       .filter((line) => line !== undefined)
       .sort((a, b) => (orderById.get(a.id) ?? 0) - (orderById.get(b.id) ?? 0));
-    const badges = badgesFor(runLines, secondaryTypes);
+    const badges = badgesFor(runLines, secondaryModes);
     const offsets = rowOffsets(badges);
     badges.forEach((badge, index) => {
       features.push({

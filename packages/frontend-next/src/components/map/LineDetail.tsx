@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useLineInsights } from '@/api/insights';
 import { DAY_MS, HOUR_MS, useReports } from '@/api/reports';
-import { useStations } from '@/api/transit';
+import { type Line, useStations } from '@/api/transit';
 import { Button } from '@freifahren/ui/button';
 import { CardContent } from '@freifahren/ui/card';
 import { useModalViewDuration } from '@/hooks/useModalViewDuration';
@@ -19,12 +19,7 @@ import { LineCurrentActivity } from './LineCurrentActivity';
 import { NAMESPACE } from './LineDetail.i18n';
 import { RhythmChart } from './RhythmChart';
 
-export type LineDetailLine = {
-  name: string;
-  type: 'subway' | 'light_rail' | 'tram' | 'bus';
-  isCircular: boolean;
-  color: string;
-  stations: string[];
+export type LineDetailLine = Pick<Line, 'name' | 'isCircular' | 'color' | 'stations'> & {
   variantIds: string[];
 };
 

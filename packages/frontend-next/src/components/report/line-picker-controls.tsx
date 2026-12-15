@@ -34,7 +34,7 @@ export function ClearSelectionButton({
   );
 }
 
-export function LineTypeTabs({
+export function TransportModeTabs({
   value,
   onChange,
   className,

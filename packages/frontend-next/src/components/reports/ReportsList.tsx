@@ -8,7 +8,7 @@ import { DAY_MS, useReports } from '@/api/reports';
 import {
   ClearSelectionButton,
   LineBadgePicker,
-  LineTypeTabs,
+  TransportModeTabs,
 } from '@/components/report/line-picker-controls';
 import { LineBadge } from '@/components/transit/LineBadge';
 import { Button } from '@freifahren/ui/button';
@@ -72,7 +72,7 @@ export function ReportsList() {
         <section id="reports-line-picker" className="border-border/60 shrink-0 border-b px-4 pb-3">
           <div className="mb-3 flex flex-col items-start gap-2">
             <SectionHeading>{t('filterByLine')}</SectionHeading>
-            <LineTypeTabs value={lineFilter} onChange={setLineFilter} />
+            <TransportModeTabs value={lineFilter} onChange={setLineFilter} />
           </div>
           {activeLine && (
             <div className="mb-1 flex justify-end">

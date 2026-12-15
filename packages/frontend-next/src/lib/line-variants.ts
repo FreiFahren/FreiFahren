@@ -27,7 +27,6 @@ export function mergeLineVariants(variants: Line[]): LineDetailLine {
   );
   return {
     name: representative.name,
-    type: representative.type,
     color: representative.color,
     isCircular: variants.some((line) => line.isCircular),
     stations: mergeStationOrder(variants),

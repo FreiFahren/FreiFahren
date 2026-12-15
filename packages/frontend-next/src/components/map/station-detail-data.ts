@@ -1,7 +1,7 @@
 import { HOUR_MS, type Report } from '@/api/reports';
 import { compareLineOrder, type Line, type Station } from '@/api/transit';
 
-type StationLine = Pick<Line, 'name' | 'type'> & { ids: string[] };
+type StationLine = Pick<Line, 'name' | 'transportMode'> & { ids: string[] };
 
 export type StationLineReports = StationLine & {
   reportsInLast24Hours: number;
@@ -21,7 +21,12 @@ function stationLinesByName(station: Station, lines: Line[] | undefined): Statio
 
     const existing = linesByName.get(line.name);
     if (existing) existing.ids.push(line.id);
-    else linesByName.set(line.name, { name: line.name, type: line.type, ids: [line.id] });
+    else
+      linesByName.set(line.name, {
+        name: line.name,
+        transportMode: line.transportMode,
+        ids: [line.id],
+      });
   }
 
   return [...linesByName.values()].sort(compareLineOrder);

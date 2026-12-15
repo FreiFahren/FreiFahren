@@ -1,7 +1,7 @@
 import type { TransportMode } from '@freifahren/cities';
 import { createContext, useContext } from 'react';
 
-import type { LineType, Station } from '@/api/transit';
+import type { Line, Station } from '@/api/transit';
 
 /** Diacritic-insensitive match so "moritzplatz" finds "Möritzplatz" and "strasse" finds "Straße". */
 export function normalizeStationQuery(value: string): string {
@@ -46,7 +46,7 @@ export type ReportSelectionContextValue = {
     directionStationId: string | null;
   } | null;
 
-  visibleLines: { name: string; type: LineType }[];
+  visibleLines: Line[];
   visibleStations: Station[];
   directionOptions: Station[];
 };
