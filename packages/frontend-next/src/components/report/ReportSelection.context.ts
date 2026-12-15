@@ -27,9 +27,9 @@ export function normalizedStationName(station: Station): string {
 export type LineFilter = 'all' | TransportMode;
 
 export type ReportSelectionContextValue = {
-  lineName: string | null;
+  lineKey: string | null;
   /** The explicit line, or the only line serving the selected station. */
-  activeLineName: string | null;
+  activeLineKey: string | null;
   lineFilter: LineFilter;
   stationId: string | null;
   stationQuery: string;
@@ -42,7 +42,7 @@ export type ReportSelectionContextValue = {
   selectDirection: (id: string | null) => void;
   stationForSubmit: () => {
     stationId: string;
-    lineName: string | null;
+    lineKey: string | null;
     directionStationId: string | null;
   } | null;
 

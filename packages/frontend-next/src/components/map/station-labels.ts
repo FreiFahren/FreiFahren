@@ -10,11 +10,11 @@ export type StationLabel = {
 // Trunk lines a station needs to count as an interchange, the first tier to be named.
 const INTERCHANGE_MIN_LINES = 3;
 
-/** `trunkNameById` maps the ids of trunk lines to their names; surface lines are absent from it. */
-export function stationLabel(lineIds: string[], trunkNameById: Map<string, string>): StationLabel {
-  // By name, so two route variants of one line don't make a station an interchange.
+/** `trunkKeyById` maps the ids of trunk lines to their names; surface lines are absent from it. */
+export function stationLabel(lineIds: string[], trunkKeyById: Map<string, string>): StationLabel {
+  // By service, so two route variants of one line don't make a station an interchange.
   const trunkLineCount = new Set(
-    lineIds.map((id) => trunkNameById.get(id)).filter((name) => name !== undefined),
+    lineIds.map((id) => trunkKeyById.get(id)).filter((name) => name !== undefined),
   ).size;
   let labelTier: StationLabel['labelTier'] = 2;
   if (trunkLineCount >= INTERCHANGE_MIN_LINES) {

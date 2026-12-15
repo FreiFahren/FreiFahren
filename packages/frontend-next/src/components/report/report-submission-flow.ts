@@ -3,7 +3,7 @@ import { failedCheck, type VerificationChecks } from './report-verification';
 
 export type ReportSelection = {
   stationId: string;
-  lineName: string | null;
+  lineKey: string | null;
   directionStationId: string | null;
 };
 // `delivered` still shows the checks; `success` and `saved_locally` are the two confirmation screens,

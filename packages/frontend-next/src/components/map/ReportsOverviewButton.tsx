@@ -36,7 +36,7 @@ export function ReportsOverviewButton() {
   if (!latest) return null;
 
   const lineName = latest.lineId
-    ? lines?.find((line) => line.id === latest.lineId)?.name
+    ? lines?.find((line) => line.id === latest.lineId)?.key
     : undefined;
   const stationName = stations?.[latest.stationId]?.name;
 
@@ -59,7 +59,7 @@ export function ReportsOverviewButton() {
             <span className="text-sm font-semibold">{recentCount}</span>
           </div>
           <div className="flex items-center gap-2">
-            {lineName && <LineBadge name={lineName} />}
+            {lineName && <LineBadge lineKey={lineName} />}
             <span className="flex-1 truncate text-sm font-semibold">{stationName}</span>
             {!latestViewed && <PulseDot className="ml-auto" />}
           </div>

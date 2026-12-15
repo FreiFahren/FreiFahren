@@ -49,7 +49,7 @@ const send = vi.fn(
     directionId: null,
   }),
 );
-const selection = { stationId: 'station', lineName: null, directionStationId: null };
+const selection = { stationId: 'station', lineKey: null, directionStationId: null };
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

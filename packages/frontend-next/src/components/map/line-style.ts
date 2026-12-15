@@ -93,14 +93,14 @@ export function useTrunkStationsGeoJSON(): FeatureCollection<Point, StationPoint
 
   const visible = lines ?? [];
   const secondaryModes = secondaryModesOf(visible);
-  const trunkNameById = new Map<string, string>();
+  const trunkKeyById = new Map<string, string>();
   for (const line of visible)
-    if (!secondaryModes.has(line.transportMode)) trunkNameById.set(line.id, line.name);
+    if (!secondaryModes.has(line.transportMode)) trunkKeyById.set(line.id, line.key);
 
   const features: FeatureCollection<Point, StationPointProps>['features'] = [];
   for (const station of Object.values(stations)) {
     const lineIds = station.lines;
-    const { trunkLineCount, labelTier, labelSortKey } = stationLabel(lineIds, trunkNameById);
+    const { trunkLineCount, labelTier, labelSortKey } = stationLabel(lineIds, trunkKeyById);
     features.push({
       type: 'Feature',
       geometry: {

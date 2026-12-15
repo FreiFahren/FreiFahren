@@ -47,7 +47,7 @@ export function ReportRow({
   const { data: stations } = useStations();
 
   const lineName = report.lineId
-    ? lines?.find((line) => line.id === report.lineId)?.name
+    ? lines?.find((line) => line.id === report.lineId)?.key
     : undefined;
   const stationName = stations?.[report.stationId]?.name;
   const directionName = report.directionId ? stations?.[report.directionId]?.name : undefined;
@@ -55,7 +55,9 @@ export function ReportRow({
   const content = (
     <>
       <div className="flex items-center gap-3">
-        {lineName && <LineBadge name={lineName} className={compact ? 'h-5 w-8 px-1' : undefined} />}
+        {lineName && (
+          <LineBadge lineKey={lineName} className={compact ? 'h-5 w-8 px-1' : undefined} />
+        )}
         <span className={cn('min-w-0 flex-1 truncate', compact ? 'text-sm' : 'text-base')}>
           {stationName}
         </span>

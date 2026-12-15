@@ -64,7 +64,7 @@ export function ReportsList() {
           aria-controls="reports-line-picker"
           onClick={togglePicker}
         >
-          {activeLine ? <LineBadge name={activeLine.name} /> : t('allLines')}
+          {activeLine ? <LineBadge lineKey={activeLine.key} /> : t('allLines')}
           <ChevronDown className="text-muted-foreground size-3.5" aria-hidden />
         </Button>
       </div>
@@ -81,7 +81,7 @@ export function ReportsList() {
           )}
           <LineBadgePicker
             lines={visibleLines}
-            selectedLine={activeLine?.name ?? null}
+            selectedLine={activeLine?.key ?? null}
             onSelect={selectLine}
           />
         </section>
@@ -89,7 +89,7 @@ export function ReportsList() {
       {activeLine && (
         <Link
           to={LineDetailRoute.to}
-          params={{ lineName: activeLine.name }}
+          params={{ lineName: activeLine.key }}
           search={{ source: 'reports_list' }}
           className="text-muted-foreground hover:bg-muted/70 hover:text-foreground focus-visible:ring-ring border-border/60 flex min-h-11 shrink-0 items-center justify-between gap-3 border-b px-4 text-sm outline-none focus-visible:ring-2"
         >

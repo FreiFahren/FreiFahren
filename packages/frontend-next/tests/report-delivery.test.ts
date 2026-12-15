@@ -18,7 +18,7 @@ import { track } from '../src/lib/analytics';
 import { useSubmitReport, type SubmitReportResponse } from '../src/api/reports';
 const input = {
   stationId: 'station',
-  lineName: null,
+  lineKey: null,
   directionStationId: null,
   attemptId: 'attempt-1',
 };

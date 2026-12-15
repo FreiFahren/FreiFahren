@@ -12,6 +12,7 @@ function line(
 ): Line {
   return {
     id,
+    key: id.replace(/-.*/, ''),
     name: id.replace(/-.*/, ''),
     type,
     transportMode,

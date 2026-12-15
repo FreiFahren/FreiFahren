@@ -47,15 +47,8 @@ const NEARBY_COUNT = 3;
 
 function LinePicker() {
   const { t } = useTranslation(NAMESPACE);
-  const {
-    lineName,
-    activeLineName,
-    lineFilter,
-    setLineFilter,
-    selectLine,
-    visibleLines,
-    stationId,
-  } = useReportSelection();
+  const { lineKey, activeLineKey, lineFilter, setLineFilter, selectLine, visibleLines, stationId } =
+    useReportSelection();
 
   return (
     <section className="px-4">
@@ -66,7 +59,7 @@ function LinePicker() {
         <TransportModeTabs value={lineFilter} onChange={setLineFilter} />
       </div>
 
-      {lineName && (
+      {lineKey && (
         <div className="mb-1 flex justify-end">
           <ClearSelectionButton onClick={() => selectLine(null)} />
         </div>
@@ -74,7 +67,7 @@ function LinePicker() {
 
       <LineBadgePicker
         lines={visibleLines}
-        selectedLine={activeLineName}
+        selectedLine={activeLineKey}
         onSelect={selectLine}
         wrap={stationId !== null}
       />
@@ -315,7 +308,7 @@ function SubmitFooter({ onSubmit }: { onSubmit: (selection: ReportSelection) => 
 export function ReportForm() {
   const { t } = useTranslation(NAMESPACE);
   const navigate = useNavigate();
-  const { stationId: initialStationId, lineName: initialLineName } = routeApi.useSearch();
+  const { stationId: initialStationId, lineName: initialLineKey } = routeApi.useSearch();
   const { phase, submit, start, reset, showSuccess, turnstileContainerRef } = useReportSubmission();
   const scrollAreaRef = useKeyboardScrollArea();
   const hideTurnstileHost =
@@ -330,7 +323,7 @@ export function ReportForm() {
   };
 
   return (
-    <ReportSelectionProvider initialStationId={initialStationId} initialLineName={initialLineName}>
+    <ReportSelectionProvider initialStationId={initialStationId} initialLineKey={initialLineKey}>
       <FullScreenPage>
         {/* The whole form must scroll when directions or the keyboard leave too little room. */}
         <div

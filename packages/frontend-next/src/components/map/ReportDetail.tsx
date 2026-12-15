@@ -61,7 +61,7 @@ export function ReportDetail({ station, onClose }: ReportDetailProps) {
     .sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0];
 
   const lineName = report?.lineId
-    ? lines?.find((line) => line.id === report.lineId)?.name
+    ? lines?.find((line) => line.id === report.lineId)?.key
     : undefined;
   const directionName = report?.directionId ? stations?.[report.directionId]?.name : undefined;
 
@@ -99,7 +99,7 @@ export function ReportDetail({ station, onClose }: ReportDetailProps) {
             search={{ source: 'report' }}
             className="hover:bg-muted/70 focus-visible:ring-ring flex items-center gap-2 px-4 py-2 outline-none focus-visible:ring-2"
           >
-            <LineBadge name={lineName} />
+            <LineBadge lineKey={lineName} />
             {directionName && <span className="text-sm font-semibold">{directionName}</span>}
             <ChevronRight className="text-muted-foreground ml-auto size-4 shrink-0" aria-hidden />
           </Link>

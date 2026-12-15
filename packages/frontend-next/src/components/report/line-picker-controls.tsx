@@ -77,20 +77,20 @@ export function LineBadgePicker({
   onSelect,
   wrap = false,
 }: {
-  lines: { name: string }[];
+  lines: { key: string }[];
   selectedLine: string | null;
   onSelect: (lineName: string | null) => void;
   wrap?: boolean;
 }) {
   const chips = lines.map((line) => (
     <SelectionButton
-      key={line.name}
-      value={line.name}
+      key={line.key}
+      value={line.key}
       selectedValue={selectedLine}
       onSelect={onSelect}
       className="shrink-0 rounded-sm transition-all focus-visible:ring-2 focus-visible:ring-white/50"
     >
-      <LineBadge name={line.name} />
+      <LineBadge lineKey={line.key} />
     </SelectionButton>
   ));
 

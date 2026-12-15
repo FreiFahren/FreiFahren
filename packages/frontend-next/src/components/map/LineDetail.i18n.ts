@@ -19,7 +19,7 @@ i18n.addResourceBundle('en', NAMESPACE, {
   quieterStations_one: '{{count}} quieter station',
   quieterStations_other: '{{count}} quieter stations',
   noHotspots: 'No reports yet',
-  reportSighting: 'Report sighting on the {{line}}',
+  reportSighting: 'Report sighting on {{line}}',
   chartLabel: 'Reports by hour for a typical {{weekday}}',
 });
 
@@ -40,6 +40,6 @@ i18n.addResourceBundle('de', NAMESPACE, {
   quieterStations_one: '{{count}} ruhigere Station',
   quieterStations_other: '{{count}} ruhigere Stationen',
   noHotspots: 'Noch keine Meldungen',
-  reportSighting: 'Sichtung auf der {{line}} melden',
+  reportSighting: 'Sichtung für {{line}} melden',
   chartLabel: 'Meldungen nach Stunde an einem typischen {{weekday}}',
 });

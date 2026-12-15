@@ -22,7 +22,7 @@ export const Route = createFileRoute('/_map/line/')({
       queryClient.ensureQueryData(linesQueryOptions()),
       queryClient.ensureQueryData(stationsQueryOptions()),
     ]);
-    const known = new Set(lines.map((line) => line.name));
+    const known = new Set(lines.map((line) => line.key));
     const names = [...new Set(deps.names)].filter((name) => known.has(name));
 
     const [only] = names;

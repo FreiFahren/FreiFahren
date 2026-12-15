@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 
 import { prefetchLineInsights } from '@/api/insights';
 import { DAY_MS, useReports } from '@/api/reports';
-import { resolveStationLineNames, type Station, useLines } from '@/api/transit';
+import { linesAtStation } from '@/lib/transport-modes';
+import { type Station, useLines } from '@/api/transit';
 import { Button } from '@freifahren/ui/button';
 import { CardContent } from '@freifahren/ui/card';
 import { useModalViewDuration } from '@/hooks/useModalViewDuration';
@@ -35,8 +36,11 @@ export function StationDetail({ station, onClose }: StationDetailProps) {
 
   useEffect(() => {
     if (!lines) return;
-    prefetchLineInsights(queryClient, resolveStationLineNames(station.lines, lines));
-  }, [lines, queryClient, station.lines]);
+    prefetchLineInsights(
+      queryClient,
+      linesAtStation(station, lines).map((line) => line.key),
+    );
+  }, [lines, queryClient, station]);
 
   return (
     <DetailCard

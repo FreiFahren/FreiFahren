@@ -24,8 +24,7 @@ function LineRow({ name }: { name: string }) {
   const { data: lines } = useLines();
   const { data: stations } = useStations();
   // Merged like the detail this row opens, so both name the same ends.
-  const variants = (lines ?? []).filter((line) => line.name === name);
-  const line = variants.length > 0 ? mergeLineVariants(variants) : undefined;
+  const line = mergeLineVariants(lines, name);
   const start = stations?.[line?.stations[0] ?? '']?.name;
   const end = stations?.[line?.stations.at(-1) ?? '']?.name;
   // A ring has no ends to tell it apart by.
@@ -40,7 +39,7 @@ function LineRow({ name }: { name: string }) {
       search={{ source: 'map' }}
       className="hover:bg-muted/70 focus-visible:ring-ring flex items-center gap-3 px-3 py-2.5 outline-none focus-visible:ring-2"
     >
-      <LineBadge name={name} className="shrink-0" />
+      <LineBadge lineKey={name} className="shrink-0" />
       <p className="text-muted-foreground min-w-0 flex-1 truncate text-sm">{route}</p>
       <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
     </Link>

@@ -27,20 +27,20 @@ export function LineScoreList({ scores, total }: LineScoreListProps) {
         const percent = denominator > 0 ? Math.round((entry.score / denominator) * 100) : 0;
         const width = maxScore > 0 ? (entry.score / maxScore) * 100 : 0;
         return (
-          <li key={entry.name}>
+          <li key={entry.key}>
             <Link
               to={StationsRoute.to}
-              search={{ lineName: entry.name }}
+              search={{ lineName: entry.key }}
               onClick={() => {
                 track('reports_line_filter_used', {
                   action: 'selected',
-                  line_id: entry.name,
+                  line_id: entry.key,
                   line_type: entry.type,
                 });
               }}
               className="hover:bg-muted/70 focus-visible:ring-ring flex h-14 items-center gap-3 px-4 outline-none focus-visible:ring-2"
             >
-              <LineBadge name={entry.name} />
+              <LineBadge lineKey={entry.key} />
               <div className="bg-muted h-2.5 flex-1 overflow-hidden rounded-full">
                 <div
                   className="h-full rounded-full"

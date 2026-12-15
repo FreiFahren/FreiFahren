@@ -14,6 +14,7 @@ type UnexpiredReport = Omit<Report, 'expiresAt'>;
 export const FALLBACK_LINES: Line[] = [
   {
     id: 'debug-line-a',
+    key: 'A',
     name: 'A',
     type: 'subway',
     transportMode: 'subway',
@@ -32,6 +33,7 @@ export const FALLBACK_LINES: Line[] = [
   },
   {
     id: 'debug-line-b',
+    key: 'B',
     name: 'B',
     type: 'subway',
     transportMode: 'subway',

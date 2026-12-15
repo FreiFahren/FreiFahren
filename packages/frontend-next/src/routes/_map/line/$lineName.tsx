@@ -31,9 +31,15 @@ export const Route = createFileRoute('/_map/line/$lineName')({
       queryClient.ensureQueryData(linesQueryOptions()),
       queryClient.ensureQueryData(stationsQueryOptions()),
     ]);
-    const variants = lines.filter((candidate) => candidate.name === params.lineName);
-    if (variants.length === 0) throw redirect({ to: '/', replace: true });
-    return { line: mergeLineVariants(variants) };
+    const line = mergeLineVariants(lines, params.lineName);
+    if (!line) {
+      const names = [
+        ...new Set(lines.filter((line) => line.name === params.lineName).map((line) => line.key)),
+      ];
+      if (names.length) throw redirect({ to: '/line', search: { names }, replace: true });
+      throw redirect({ to: '/', replace: true });
+    }
+    return { line };
   },
   component: LineRoute,
 });
@@ -48,7 +54,7 @@ function LineRoute() {
       source={source}
       onClose={() =>
         source === 'reports_list'
-          ? navigate({ to: ReportsStationsRoute.to, search: { lineName: line.name } })
+          ? navigate({ to: ReportsStationsRoute.to, search: { lineName: line.key } })
           : navigate({ to: '/' })
       }
     />

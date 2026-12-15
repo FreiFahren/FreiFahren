@@ -101,7 +101,7 @@ export function useStationSelection(): UseStationSelectionResult {
     // Lines come last: a station or report on a line is the more specific target.
     const lineNames = tappedLines(event.features, LINES_HIT_LAYER_IDS, lines)
       .sort(compareLineOrder)
-      .map((line) => line.name);
+      .map((line) => line.key);
     const [lineName] = lineNames;
     if (!lineName) return;
     const onSelect = () => track('map_line_selected', { line_count: lineNames.length });

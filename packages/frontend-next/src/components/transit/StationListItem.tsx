@@ -1,5 +1,5 @@
 import { compareLineOrder, type Station, useLines } from '@/api/transit';
-import { distinctLines } from '@/lib/transport-modes';
+import { linesAtStation } from '@/lib/transport-modes';
 import { LineBadge } from '@/components/transit/LineBadge';
 import { cn } from '@freifahren/ui/cn';
 
@@ -11,9 +11,7 @@ type StationListItemProps = {
 
 export function StationListItem({ station, onClick, selected }: StationListItemProps) {
   const { data: lines } = useLines();
-  const stationLines = distinctLines(
-    (lines ?? []).filter((line) => station.lines.includes(line.id)),
-  ).sort(compareLineOrder);
+  const stationLines = linesAtStation(station, lines).sort(compareLineOrder);
 
   return (
     <button
@@ -27,8 +25,8 @@ export function StationListItem({ station, onClick, selected }: StationListItemP
     >
       <span className="shrink-0 text-sm">{station.name}</span>
       <div className="ml-auto flex min-w-0 gap-1 overflow-hidden">
-        {stationLines.map(({ name }) => (
-          <LineBadge key={name} name={name} className="shrink-0" />
+        {stationLines.map(({ key }) => (
+          <LineBadge key={key} lineKey={key} className="shrink-0" />
         ))}
       </div>
     </button>

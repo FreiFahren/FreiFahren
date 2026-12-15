@@ -17,7 +17,8 @@ import { captureIssue, traceAction } from '@/lib/error-monitoring';
 import { safeLocalStorage } from '@/lib/safe-storage';
 
 import { API_URL, fetchJson } from './client';
-import { type Line, useLines } from './transit';
+import { resolveLineId } from '@/lib/line-variants';
+import { useLines } from './transit';
 import { riskQueryOptions } from './risk';
 
 export type Report = {
@@ -360,7 +361,7 @@ export const useStationReportCount = (stationId: string) => {
 
 export type SubmitReportInput = {
   stationId: string;
-  lineName?: string | null;
+  lineKey?: string | null;
   directionStationId?: string | null;
 };
 
@@ -396,39 +397,6 @@ export class SubmitReportError extends Error {
     this.name = 'SubmitReportError';
     this.status = status;
   }
-}
-
-/**
- * Pick the concrete `lines.id` variant to submit from the user's high-level selection.
- * Narrows by station membership first, then by terminus when a direction was picked.
- *
- * HACK: when the selection still matches multiple variants we fall back to the canonical
- * "-a" variant. Reporting should instead accept multiple candidate lines so the backend
- * can disambiguate from other signals — tracked in
- * https://linear.app/freifahren/issue/FRE-585/accept-multiple-candidate-lines-for-ambiguous-reports
- */
-function resolveLineId(input: SubmitReportInput, lines: Line[] | undefined): string | null {
-  if (!input.lineName || !lines) return null;
-
-  const candidates = lines.filter(
-    (l) => l.name === input.lineName && l.stations.includes(input.stationId),
-  );
-  if (candidates.length === 0) return null;
-  if (candidates.length === 1) return candidates[0].id;
-
-  if (input.directionStationId) {
-    const narrowed = candidates.filter((l) => {
-      const first = l.stations[0];
-      const last = l.stations[l.stations.length - 1];
-      return first === input.directionStationId || last === input.directionStationId;
-    });
-    if (narrowed.length === 1) return narrowed[0].id;
-    if (narrowed.length > 1) {
-      return narrowed.find((l) => l.id.endsWith('-a'))?.id ?? narrowed[0].id;
-    }
-  }
-
-  return candidates.find((l) => l.id.endsWith('-a'))?.id ?? candidates[0].id;
 }
 
 export function useSubmitReport() {

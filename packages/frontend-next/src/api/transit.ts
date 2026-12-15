@@ -30,6 +30,8 @@ export function compareLineOrder(
 }
 
 export type Line = {
+  /** Service identity across variants. Only ambiguous names need a mode prefix. */
+  key: string;
   id: string;
   name: string;
   type: RouteType;
@@ -49,24 +51,6 @@ export type SegmentProperties = {
 
 export type Segment = Feature<LineString, SegmentProperties>;
 export type Segments = FeatureCollection<LineString, SegmentProperties>;
-
-export function resolveStationLineNames(
-  lineIds: Station['lines'],
-  lines: Line[] | undefined,
-): string[] {
-  const nameById = new Map<string, string>();
-  if (lines) for (const line of lines) nameById.set(line.id, line.name);
-
-  const seen = new Set<string>();
-  const names: string[] = [];
-  for (const id of lineIds) {
-    const name = nameById.get(id) ?? id;
-    if (seen.has(name)) continue;
-    seen.add(name);
-    names.push(name);
-  }
-  return names;
-}
 
 /*
  * Transit reference data is edge-cached for 30 days, so we must force the

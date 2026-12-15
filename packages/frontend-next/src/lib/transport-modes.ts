@@ -1,4 +1,4 @@
-import type { Line } from '@/api/transit';
+import type { Line, Station } from '@/api/transit';
 import { TRANSPORT_MODES, type TransportMode } from '@freifahren/cities';
 
 export function availableTransportModes(lines: readonly { transportMode: TransportMode }[]) {
@@ -11,19 +11,15 @@ export function linesForMode(lines: Line[] | undefined, mode: TransportMode | 'a
   return mode === 'all' ? lines : lines.filter((line) => line.transportMode === mode);
 }
 
-// Filter before collapsing direction variants. Tram and bus services can share a name.
-export function distinctLines(lines: Line[]) {
-  const byName = new Map<string, Line>();
-  for (const line of lines) {
-    if (!byName.has(line.name)) byName.set(line.name, line);
-  }
-  return [...byName.values()];
+export function linesAtStation(station: Station | undefined, lines: Line[] | undefined) {
+  if (!station || !lines) return [];
+  return distinctLines(lines.filter((line) => station.lines.includes(line.id)));
 }
 
-// A shared name such as Leipzig's "2" cannot select a mode until a tab or stop disambiguates it.
-export function modeForLine(lines: Line[], name: string, stationId: string | null) {
-  const modes = availableTransportModes(
-    lines.filter((line) => line.name === name && (!stationId || line.stations.includes(stationId))),
-  );
-  return modes.length === 1 ? modes[0] : 'all';
+export function distinctLines(lines: Line[]) {
+  const byKey = new Map<string, Line>();
+  for (const line of lines) {
+    if (!byKey.has(line.key)) byKey.set(line.key, line);
+  }
+  return [...byKey.values()];
 }

@@ -71,7 +71,7 @@ it.each(['unavailable', 'coarse', 'stale', 'exception', 'timeout'] as const)(
     const send = vi.fn(async () => ({ stationId: 'station', lineId: null, directionId: null }));
     const onVerified = vi.fn();
     const running = runReportSubmission(
-      { stationId: 'station', lineName: null, directionStationId: null },
+      { stationId: 'station', lineKey: null, directionStationId: null },
       {
         resolveLocation: async () =>
           (await resolveReportLocation(distant, station, refresh)).location,

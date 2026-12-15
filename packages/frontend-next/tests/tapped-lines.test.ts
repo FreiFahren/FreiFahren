@@ -8,6 +8,7 @@ const HIT_LAYERS = [HIT_LAYER, 'risk-segments-hit'];
 
 const line = (id: string, name: string, type: Line['type']): Line => ({
   id,
+  key: name,
   name,
   type,
   transportMode: type === 'light_rail' ? 's_bahn' : type,

@@ -99,7 +99,7 @@ export function ReportVerifying({
       <div className="flex flex-1 flex-col px-4 pt-4 pb-6">
         {stationName && (
           <div className="flex items-center gap-2 text-sm font-semibold">
-            {phase.selection.lineName && <LineBadge name={phase.selection.lineName} />}
+            {phase.selection.lineKey && <LineBadge lineKey={phase.selection.lineKey} />}
             <span>{stationName}</span>
           </div>
         )}

@@ -19,7 +19,7 @@ const near: LocationOutcome = {
   timestamp: now,
   outcome: 'accurate',
 };
-const selection = { stationId: 'station', lineName: null, directionStationId: null };
+const selection = { stationId: 'station', lineKey: null, directionStationId: null };
 const accepted = {
   reportId: 1,
   stationId: 'station',

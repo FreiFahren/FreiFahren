@@ -32,7 +32,7 @@ export function ReportSuccess({
   const count = useCountAnimation(reporters ?? 0, 1500);
 
   const stationName = stations?.[result.stationId]?.name;
-  const lineName = result.lineId ? lines?.find((l) => l.id === result.lineId)?.name : null;
+  const lineName = result.lineId ? lines?.find((l) => l.id === result.lineId)?.key : null;
 
   return (
     // Same frame as the checks screen (header, 16px margins, sticky footer) so the
@@ -52,7 +52,7 @@ export function ReportSuccess({
       <div className="flex flex-1 flex-col px-4 pt-4 pb-6">
         {stationName && (
           <div className="flex items-center gap-2 text-sm font-semibold">
-            {lineName && <LineBadge name={lineName} />}
+            {lineName && <LineBadge lineKey={lineName} />}
             <span>{stationName}</span>
           </div>
         )}

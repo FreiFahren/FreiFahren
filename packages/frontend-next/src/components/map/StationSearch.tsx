@@ -43,21 +43,20 @@ function matchStations(stations: Station[], query: string, limit: number): Stati
   return results;
 }
 
-// One result per displayed line name: directional variants share a name, and the line route is
-// keyed by that name. The longest variant (ties broken by id) supplies the termini.
+// The longest variant of each service supplies the termini.
 function matchLines(lines: Line[], query: string): Line[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [];
-  const byName = new Map<string, Line>();
+  const byKey = new Map<string, Line>();
   for (const line of lines) {
     if (!line.name.toLowerCase().includes(needle)) continue;
-    const current = byName.get(line.name);
+    const current = byKey.get(line.key);
     if (
       !current ||
       line.stations.length > current.stations.length ||
       (line.stations.length === current.stations.length && line.id < current.id)
     ) {
-      byName.set(line.name, line);
+      byKey.set(line.key, line);
     }
   }
   const rank = (line: Line) => {
@@ -65,8 +64,8 @@ function matchLines(lines: Line[], query: string): Line[] {
     if (name === needle) return 0;
     return name.startsWith(needle) ? 1 : 2;
   };
-  return [...byName.values()]
-    .sort((a, b) => rank(a) - rank(b) || compareLineOrder(a, b) || a.name.localeCompare(b.name))
+  return [...byKey.values()]
+    .sort((a, b) => rank(a) - rank(b) || compareLineOrder(a, b))
     .slice(0, MAX_LINE_RESULTS);
 }
 
@@ -93,7 +92,7 @@ function LineResult({
       aria-label={termini ? `${t('openLine', { name: line.name })}: ${termini}` : undefined}
       className="hover:bg-muted focus-visible:bg-muted flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left outline-none"
     >
-      <LineBadge name={line.name} className="shrink-0" />
+      <LineBadge lineKey={line.key} className="shrink-0" />
       <span className="text-muted-foreground min-w-0 flex-1 truncate text-sm">
         {termini || t('openLine', { name: line.name })}
       </span>
@@ -145,7 +144,7 @@ export function StationSearch() {
     selectionTap();
     navigate({
       to: LineDetailRoute.to,
-      params: { lineName: line.name },
+      params: { lineName: line.key },
       search: { source: 'search' },
     });
   };
@@ -198,7 +197,7 @@ export function StationSearch() {
                 <>
                   {lineResults.map((line) => (
                     <LineResult
-                      key={line.name}
+                      key={line.key}
                       line={line}
                       stations={stations}
                       onClick={() => selectLine(line)}

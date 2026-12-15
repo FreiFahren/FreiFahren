@@ -1,7 +1,8 @@
+import { linesAtStation } from '@/lib/transport-modes';
 import type { Report } from '@/api/reports';
-import { compareLineOrder, type Line, resolveStationLineNames, type Stations } from '@/api/transit';
+import { compareLineOrder, type Line, type Stations } from '@/api/transit';
 
-export type LineScore = Pick<Line, 'name' | 'type' | 'transportMode'> & {
+export type LineScore = Pick<Line, 'key' | 'name' | 'type' | 'transportMode'> & {
   score: number;
   fill: string;
 };
@@ -17,36 +18,21 @@ export function computeLineScores(
 ): LineScore[] {
   if (!lines) return [];
 
-  const scores = new Map<string, number>();
-  const add = (name: string, value: number) => scores.set(name, (scores.get(name) ?? 0) + value);
+  const scores = new Map<string, LineScore>();
   const lineById = new Map(lines.map((line) => [line.id, line]));
-  const lineByName = new Map<string, Line>();
-  for (const line of lines) {
-    if (!lineByName.has(line.name)) lineByName.set(line.name, line);
-  }
-
+  const add = ({ key, name, type, transportMode, color }: Line, value: number) => {
+    const current = scores.get(key);
+    if (current) current.score += value;
+    else scores.set(key, { key, name, type, transportMode, score: value, fill: color });
+  };
   for (const report of reports) {
     if (report.lineId) {
-      const name = lineById.get(report.lineId)?.name;
-      if (name) add(name, 1);
+      const line = lineById.get(report.lineId);
+      if (line) add(line, 1);
       continue;
     }
-
-    const stationLines = stations?.[report.stationId]?.lines ?? [];
-    const names = resolveStationLineNames(stationLines, lines);
-    if (names.length === 0) continue;
-    const share = 1 / names.length;
-    for (const name of names) {
-      if (lineByName.has(name)) add(name, share);
-    }
+    const served = linesAtStation(stations?.[report.stationId], lines);
+    for (const line of served) add(line, 1 / served.length);
   }
-
-  return [...scores.entries()]
-    .flatMap(([name, score]) => {
-      const line = lineByName.get(name);
-      return line
-        ? [{ name, type: line.type, transportMode: line.transportMode, score, fill: line.color }]
-        : [];
-    })
-    .sort((a, b) => b.score - a.score || compareLineOrder(a, b));
+  return [...scores.values()].sort((a, b) => b.score - a.score || compareLineOrder(a, b));
 }

@@ -21,12 +21,12 @@ function LineReportRow({ line }: { line: StationLineReports }) {
   return (
     <Link
       to={LineDetailRoute.to}
-      params={{ lineName: line.name }}
+      params={{ lineName: line.key }}
       search={{ source: 'station' }}
-      onClick={() => track('station_line_selected', { line_id: line.name })}
+      onClick={() => track('station_line_selected', { line_id: line.key })}
       className="hover:bg-muted/70 focus-visible:ring-ring flex items-center gap-3 px-3 py-2.5 outline-none focus-visible:ring-2"
     >
-      <LineBadge name={line.name} />
+      <LineBadge lineKey={line.key} />
       <div className="text-muted-foreground text-sm">
         <p>{t('lineReportsLast24Hours', { count: line.reportsInLast24Hours })}</p>
         {hasRecentReports && (
@@ -49,7 +49,7 @@ export function StationLineReports({ lineReports }: StationLineReportsProps) {
       <p className="text-muted-foreground text-xs">{t('lineReportsDescription')}</p>
       <div className="divide-border max-h-[calc(var(--viewport-height)*0.3)] overflow-y-auto overscroll-contain rounded-md border">
         {rankedLines.map((line) => (
-          <LineReportRow key={line.name} line={line} />
+          <LineReportRow key={line.key} line={line} />
         ))}
       </div>
     </CardContent>

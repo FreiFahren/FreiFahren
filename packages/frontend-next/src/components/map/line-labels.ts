@@ -1,5 +1,6 @@
 import type { Feature, FeatureCollection, LineString, Position } from 'geojson';
 
+import { distinctLines } from '@/lib/transport-modes';
 import type { Line, Segments } from '@/api/transit';
 
 // Line names are drawn the way road maps draw route numbers: a small upright badge in the line's
@@ -50,7 +51,7 @@ export function contrastTextColor(hex: string): string {
 type Badge = Omit<LineLabelProperties, 'dx'>;
 
 // Route variants ("S85" towards two termini) share a name.
-const uniqueNames = (lines: Line[]) => [...new Set(lines.map((line) => line.name))];
+const uniqueNames = (lines: Line[]) => distinctLines(lines).map((line) => line.name);
 
 /** One badge per colour, for `lines` in display order. */
 function badgesFor(lines: Line[], secondaryModes: Set<string>): Badge[] {

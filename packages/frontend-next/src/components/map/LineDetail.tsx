@@ -9,6 +9,7 @@ import { Button } from '@freifahren/ui/button';
 import { CardContent } from '@freifahren/ui/card';
 import { useModalViewDuration } from '@/hooks/useModalViewDuration';
 import { track, type LineDetailSource } from '@/lib/analytics';
+import { MODE_NAMESPACE } from '@/lib/transport-modes.i18n';
 import { currentCity } from '@/lib/city';
 import { cn } from '@freifahren/ui/cn';
 import { Route as ReportRoute } from '@/routes/report';
@@ -19,7 +20,10 @@ import { LineCurrentActivity } from './LineCurrentActivity';
 import { NAMESPACE } from './LineDetail.i18n';
 import { RhythmChart } from './RhythmChart';
 
-export type LineDetailLine = Pick<Line, 'name' | 'isCircular' | 'color' | 'stations'> & {
+export type LineDetailLine = Pick<
+  Line,
+  'key' | 'transportMode' | 'name' | 'isCircular' | 'color' | 'stations'
+> & {
   variantIds: string[];
 };
 
@@ -52,7 +56,11 @@ function countReportsOnLine(
 
 export function LineDetail({ line, onClose, source }: LineDetailProps) {
   const { t, i18n } = useTranslation(NAMESPACE);
-  const { data: insights } = useLineInsights(line.name);
+  const label =
+    line.key === line.name
+      ? line.name
+      : `${t(line.transportMode, { ns: MODE_NAMESPACE })} ${line.name}`;
+  const { data: insights } = useLineInsights(line.key);
   const { data: reports, isSuccess: hasLiveReports } = useReports({
     mode: 'history',
     timeframeMs: DAY_MS,
@@ -62,8 +70,8 @@ export function LineDetail({ line, onClose, source }: LineDetailProps) {
   useModalViewDuration('line');
 
   useEffect(() => {
-    track('line_detail_opened', { line_id: line.name, source });
-  }, [line.name, source]);
+    track('line_detail_opened', { line_id: line.key, source });
+  }, [line.key, source]);
 
   const variantIds = new Set(line.variantIds);
   const recentReportCount = countReportsOnLine(reports, variantIds);
@@ -92,7 +100,7 @@ export function LineDetail({ line, onClose, source }: LineDetailProps) {
             className="shrink-0 rounded-sm px-3 py-1 text-sm font-semibold text-white"
             style={{ backgroundColor: line.color }}
           >
-            {line.name}
+            {label}
           </span>
           {!line.isCircular && (
             <span
@@ -153,7 +161,7 @@ export function LineDetail({ line, onClose, source }: LineDetailProps) {
                   {t('usualHotspots')}
                 </h3>
                 <HotspotList
-                  lineName={line.name}
+                  lineName={line.key}
                   color={line.color}
                   hotspots={insights.hotspots.stations}
                   stationOrder={line.stations}
@@ -173,10 +181,10 @@ export function LineDetail({ line, onClose, source }: LineDetailProps) {
         >
           <Link
             to={ReportRoute.to}
-            search={{ lineName: line.name }}
-            onClick={() => track('line_detail_cta_clicked', { line_id: line.name })}
+            search={{ lineName: line.key }}
+            onClick={() => track('line_detail_cta_clicked', { line_id: line.key })}
           >
-            {t('reportSighting', { line: line.name })}
+            {t('reportSighting', { line: label })}
           </Link>
         </Button>
       </CardContent>

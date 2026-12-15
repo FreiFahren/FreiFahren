@@ -4,14 +4,13 @@ import type { Line } from '@/api/transit';
 export function filterReportsByLine(
   reports: Report[],
   lines: Line[] | undefined,
-  lineName: string | undefined,
+  lineKey: string | undefined,
 ): Report[] {
-  if (!lineName || !lines) return reports;
+  if (!lineKey || !lines) return reports;
 
-  const lineIds = new Set(lines.filter((line) => line.name === lineName).map((line) => line.id));
-  const stationIds = new Set(
-    lines.filter((line) => line.name === lineName).flatMap((line) => line.stations),
-  );
+  const variants = lines.filter((line) => line.key === lineKey);
+  const lineIds = new Set(variants.map((line) => line.id));
+  const stationIds = new Set(variants.flatMap((line) => line.stations));
 
   return reports.filter(
     (report) =>

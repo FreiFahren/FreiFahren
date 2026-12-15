@@ -13,6 +13,7 @@ export type StationInsights = {
 
 export type LineInsights = {
   line: {
+    key?: string;
     name: string;
     variantCount: number;
   };
@@ -64,7 +65,9 @@ export function prefetchLineInsights(queryClient: QueryClient, lineNames: string
           ),
         );
         return batch.then((insights) => {
-          const insight = insights.find((entry) => entry.line.name === lineName);
+          const insight = insights.find(
+            (entry) => (entry.line.key ?? entry.line.name) === lineName,
+          );
           if (!insight) throw new Error('Missing line insights');
           return insight;
         });

@@ -39,6 +39,7 @@ const { requests, reports, lines, segments, failures, location } = vi.hoisted(()
       {
         id: 'U8',
         name: 'U8',
+        key: 'U8',
         type: 'subway',
         transportMode: 'subway',
         isCircular: false,
