@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { cn } from '@freifahren/ui/cn';
 import { clearToasts, getToasts, subscribeToasts } from '@/lib/toast';
 
-export function Toaster() {
+export function Toaster({ className }: { className: string }) {
   const toasts = useSyncExternalStore(subscribeToasts, getToasts);
 
   // The toast store is a module global that outlives this route-scoped component. Drop any
@@ -14,9 +14,7 @@ export function Toaster() {
   if (toasts.length === 0) return null;
 
   return (
-    // top-safe-18 clears the search bar; z-25 sits below the search results (z-30) but above the
-    // map controls (z-20).
-    <div className="top-safe-18 pointer-events-none fixed inset-x-4 z-25 flex flex-col items-center gap-2">
+    <div className={cn('pointer-events-none flex flex-col items-center gap-2', className)}>
       {toasts.map((item) => (
         <div
           key={item.id}

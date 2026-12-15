@@ -14,7 +14,7 @@ export function SettingsButton() {
   const { t } = useTranslation(NAMESPACE);
 
   return (
-    <div className="top-safe-14 pointer-events-none fixed left-0 z-20 flex flex-col gap-2 p-3 sm:top-0">
+    <div className="pointer-events-none z-20 col-start-1 row-start-2 flex flex-col gap-2 sm:row-span-2 sm:row-start-1">
       <Button
         asChild
         variant="secondary"

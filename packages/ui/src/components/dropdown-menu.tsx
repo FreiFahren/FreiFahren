@@ -33,11 +33,13 @@ function readSafeAreaInsets(): { top: number; bottom: number } {
 }
 
 function DropdownMenuContent({
+  container,
   className,
   sideOffset = 6,
   collisionPadding,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Content> &
+  Pick<React.ComponentProps<typeof DropdownMenuPrimitive.Portal>, 'container'>) {
   // Content only mounts while open, so this runs once per opening.
   const padding = React.useMemo(() => {
     if (collisionPadding !== undefined) return collisionPadding;
@@ -51,7 +53,7 @@ function DropdownMenuContent({
   }, [collisionPadding]);
 
   return (
-    <DropdownMenuPrimitive.Portal>
+    <DropdownMenuPrimitive.Portal container={container}>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}

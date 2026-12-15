@@ -392,7 +392,7 @@ export function ReportForm() {
           )}
         />
         {/* /report is outside the _map layout that hosts the app's Toaster, so mount one here. */}
-        <Toaster />
+        <Toaster className="top-safe-18 fixed inset-x-4 z-25" />
       </FullScreenPage>
     </ReportSelectionProvider>
   );

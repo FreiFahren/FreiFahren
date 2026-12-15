@@ -2,7 +2,11 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: ['insights-preview.spec.ts', 'bottom-sheet-preview.spec.ts'],
+  testMatch: [
+    'install-preview.spec.ts',
+    'insights-preview.spec.ts',
+    'bottom-sheet-preview.spec.ts',
+  ],
   timeout: 60_000,
   workers: 1,
   use: {
@@ -15,7 +19,7 @@ export default defineConfig({
     { name: 'mobile-safari', use: { ...devices['iPhone 13'] } },
     {
       name: 'mobile-chrome',
-      testMatch: 'bottom-sheet-preview.spec.ts',
+      testMatch: ['bottom-sheet-preview.spec.ts', 'install-preview.spec.ts'],
       use: { ...devices['Pixel 7'] },
     },
   ],

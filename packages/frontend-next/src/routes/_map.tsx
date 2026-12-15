@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router';
 
+import { InstallBanner } from '@/components/install/install-banner';
 import { LayerToggleButton } from '@/components/map/LayerToggleButton';
 import { ReportButton } from '@/components/map/ReportButton';
 import { ReportsOverviewButton } from '@/components/map/ReportsOverviewButton';
@@ -16,16 +17,22 @@ export const Route = createFileRoute('/_map')({
   staticData: { legalDisclaimer: false },
   component: () => (
     <>
-      <StationSearch />
+      <div className="pt-safe-3 pointer-events-none fixed inset-x-0 top-0 z-30">
+        <InstallBanner />
+        {/* Search defines the first row. Keep notifications and controls in flow so
+            they follow any change in the banner, safe area or search height. */}
+        <div className="grid grid-cols-[1fr_minmax(0,auto)_1fr] grid-rows-[auto_1fr] items-start gap-x-2 gap-y-3 px-3 sm:grid-cols-[1fr_var(--container-md)_1fr]">
+          <StationSearch />
+          <SettingsButton />
+          <Toaster className="z-25 col-start-2 row-start-2 min-w-0" />
+          <LayerToggleButton />
+        </div>
+      </div>
       <StatsPopUp />
       <RefreshNotification />
-      <SettingsButton />
-      <LayerToggleButton />
       <ReportsOverviewButton />
       <ReportButton />
       <Outlet />
-      {/* Scoped to the map layout so toasts only fire/show here, never on /reports etc. */}
-      <Toaster />
     </>
   ),
 });

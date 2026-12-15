@@ -161,8 +161,8 @@ export function StationSearch() {
           className="z-10 bg-transparent"
         />
       )}
-      <div className="pt-safe-3 pointer-events-none fixed inset-x-0 top-0 z-30 px-3 pb-3">
-        <div className="pointer-events-auto mx-auto w-full sm:max-w-md">
+      <div className="pointer-events-none relative z-30 col-span-full row-start-1 sm:col-span-1 sm:col-start-2">
+        <div className="pointer-events-auto w-full">
           <div className="bg-card text-card-foreground flex h-11 items-center gap-1.5 rounded-lg pr-1 pl-3">
             <Search className="text-muted-foreground size-4 shrink-0" />
             <Input
@@ -191,7 +191,7 @@ export function StationSearch() {
             )}
           </div>
           {showResults && (
-            <Card className="animate-in fade-in slide-in-from-top-2 mt-2 max-h-[60vh] gap-0 overflow-auto p-1 duration-150">
+            <Card className="animate-in fade-in slide-in-from-top-2 absolute inset-x-0 top-full mt-2 max-h-[min(60vh,calc(var(--viewport-height)-11rem))] gap-0 overflow-auto p-1 duration-150">
               {lineResults.length === 0 && stationResults.length === 0 ? (
                 <div className="text-muted-foreground px-3 py-4 text-sm">{t('noResults')}</div>
               ) : (

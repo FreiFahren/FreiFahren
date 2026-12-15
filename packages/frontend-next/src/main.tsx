@@ -16,6 +16,7 @@ import { initNativePlatform } from './lib/native';
 import { initPreloadRecovery, PRELOAD_RELOAD_MARK } from './lib/preload-recovery';
 import { isTelegramInAppBrowser } from './lib/utils';
 import './lib/i18n';
+import './lib/install';
 import { routeTree } from './routeTree.gen';
 import './index.css';
 

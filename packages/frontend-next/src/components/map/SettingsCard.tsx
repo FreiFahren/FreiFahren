@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { InstallBanner } from '@/components/install/install-banner';
 import { Button } from '@freifahren/ui/button';
 import { CardContent } from '@freifahren/ui/card';
 import { SectionHeading } from '@freifahren/ui/section-heading';
@@ -78,6 +79,7 @@ export function SettingsCard({ onClose }: SettingsCardProps) {
       <div className="flex flex-col px-2">
         <LanguageSwitcher />
         <CitySwitcher />
+        <InstallBanner settings />
         <a
           href={SHOP_URL}
           target="_blank"

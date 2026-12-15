@@ -39,6 +39,15 @@
   top: calc(var(--spacing) * --value(integer) + env(safe-area-inset-top));
 }
 
+@keyframes install-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
 /* Bell wobble for unread announcements: rings during the first part of each cycle, then rests, so it
    reads as a nudge rather than constant motion. The cycle length is set per element (--ring-cycle)
    so it can match the badge's ping. */

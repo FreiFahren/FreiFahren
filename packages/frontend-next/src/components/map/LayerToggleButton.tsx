@@ -15,7 +15,7 @@ export function LayerToggleButton() {
   const { visible, toggle } = useRiskLayer();
 
   return (
-    <div className="top-safe-14 pointer-events-none fixed right-0 z-20 flex flex-col items-end gap-1.5 p-3 sm:top-0">
+    <div className="pointer-events-none z-20 col-start-3 row-start-2 flex flex-col items-end gap-1.5 sm:row-span-2 sm:row-start-1">
       <Button
         type="button"
         variant="secondary"

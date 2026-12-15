@@ -26,12 +26,28 @@ export type MatchingReportsContext = {
   report_age_minutes: number;
 };
 
+export type InstallContext = { guide: string; source: 'banner' | 'settings'; step: number };
+
 /**
  * The events we send and their property shape. Add an entry here to introduce a new event — the
  * `track()` signature is derived from this map, so call sites get autocomplete and type-checking on
  * both the event name and its properties.
  */
 type AnalyticsEvents = {
+  pwa_install_banner_shown: { guide: string };
+  pwa_install_banner_clicked: { guide: string };
+  pwa_install_banner_dismissed: { guide: string };
+  pwa_install_guide_opened: InstallContext;
+  pwa_install_step_viewed: InstallContext;
+  pwa_install_guide_replayed: InstallContext;
+  pwa_install_guide_completed: InstallContext;
+  pwa_install_guide_dismissed: InstallContext;
+  pwa_install_prompt_requested: InstallContext;
+  pwa_install_prompt_accepted: InstallContext;
+  pwa_install_prompt_dismissed: InstallContext;
+  pwa_install_prompt_failed: InstallContext;
+  pwa_install_confirmed: { guide: string };
+  pwa_install_standalone_launched: Record<string, never>;
   report_location_completed: LocationDiagnostics & { attemptId: string; durationMs: number };
   report_started: {
     attemptId: string;

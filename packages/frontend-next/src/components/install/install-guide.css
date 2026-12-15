@@ -1,0 +1,99 @@
+.install-guide {
+  width: min(28rem, 100% - 1.5rem);
+  height: 35rem;
+  max-height: calc(var(--viewport-height) - env(safe-area-inset-top) - 1.5rem);
+  /* Keep enlarged text accessible if it exceeds the available screen space. */
+  scrollbar-width: none;
+}
+
+.install-layout {
+  display: grid;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 2.75rem 2.75rem auto 13rem 1fr 3rem;
+  padding: 0.5rem 1rem 1rem;
+}
+
+.install-progress {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.install-layout [aria-live] {
+  padding: 0.5rem 0;
+}
+
+@media (width < 360px) {
+  .install-layout {
+    padding: 0.5rem 0.75rem 0.75rem;
+  }
+  .install-progress {
+    margin-bottom: 0.5rem;
+  }
+}
+
+/* Short landscape screens put the instructions beside the illustration. */
+@media (min-width: 560px) and (height < 556px) {
+  .install-guide {
+    width: min(46rem, 100% - 1.5rem);
+    height: 20rem;
+  }
+  .install-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 2.75rem auto 1fr 3rem;
+    column-gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+  }
+  .install-layout header {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .install-progress {
+    grid-column: 1 / -1;
+    margin: 0.5rem 0;
+  }
+  .install-layout :is(figure, input) {
+    grid-row: 3 / 5;
+  }
+  .install-layout [aria-live] {
+    padding-top: 0;
+  }
+  .install-layout :is(h2, h3) {
+    font-size: 1.125rem;
+    line-height: 1.25;
+  }
+}
+
+/* When browser chrome leaves little vertical space, share one row for picker and close. */
+@media (width < 560px) and (height < 556px) {
+  .install-layout {
+    grid-template-rows: 2.75rem auto 11rem 1fr 3rem;
+    padding: 0.375rem 0.75rem 0.5rem;
+  }
+  .install-layout header {
+    grid-area: 1 / 1;
+    justify-self: end;
+  }
+  .install-layout h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .install-layout [data-slot='dropdown-menu-trigger'] {
+    grid-area: 1 / 1;
+    max-width: calc(100% - 2.5rem);
+    padding-inline: 0.5rem;
+  }
+  .install-layout figure {
+    zoom: 0.84;
+  }
+  .install-layout h3 {
+    font-size: 1.125rem;
+    line-height: 1.25;
+  }
+  .install-layout [aria-live] p {
+    font-size: 0.9375rem;
+    line-height: 1.25;
+  }
+}
