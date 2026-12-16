@@ -1,4 +1,5 @@
-import { TRANSPORT_MODES, type RouteType, type TransportMode } from '@freifahren/cities';
+import { TRANSPORT_MODES } from '@freifahren/cities';
+import { transitLinesSchema, type TransitLine } from '@freifahren/contracts/transit';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import type { Feature, FeatureCollection, LineString } from 'geojson';
 
@@ -29,17 +30,7 @@ export function compareLineOrder(
   );
 }
 
-export type Line = {
-  /** Service identity across variants. Only ambiguous names need a mode prefix. */
-  key: string;
-  id: string;
-  name: string;
-  type: RouteType;
-  transportMode: TransportMode;
-  isCircular: boolean;
-  color: string;
-  stations: StationId[];
-};
+export type Line = TransitLine;
 
 export type SegmentProperties = {
   id: number;
@@ -77,9 +68,25 @@ export const stationsQueryOptions = () => ({
   queryFn: fetchStations,
 });
 
+class InvalidLineData extends Error {}
+
+async function fetchLines(): Promise<Line[]> {
+  const result = transitLinesSchema.safeParse(await fetchJson('/v0/transit/lines', REVALIDATE));
+  if (result.success) return result.data;
+
+  // A stale edge response can survive browser revalidation. Use a distinct, stable
+  // cache key once, then let React Query keep any previously validated network.
+  const fresh = transitLinesSchema.safeParse(
+    await fetchJson('/v0/transit/lines?schema=2', { cache: 'no-store' }),
+  );
+  if (!fresh.success) throw new InvalidLineData('Invalid transit lines', { cause: fresh.error });
+  return fresh.data;
+}
+
 export const linesQueryOptions = () => ({
   queryKey: ['transit', 'lines'] as const,
-  queryFn: () => fetchJson<Line[]>('/v0/transit/lines', REVALIDATE),
+  queryFn: fetchLines,
+  retry: (count: number, error: Error) => !(error instanceof InvalidLineData) && count < 3,
 });
 
 export const segmentsQueryOptions = () => ({

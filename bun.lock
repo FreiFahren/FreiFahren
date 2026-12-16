@@ -61,6 +61,7 @@
       "name": "@freifahren/contracts",
       "version": "0.0.0",
       "dependencies": {
+        "@freifahren/cities": "workspace:*",
         "zod": "^4.1.12",
       },
       "devDependencies": {

@@ -1,3 +1,4 @@
+import type { TransitLine as Line } from '@freifahren/contracts/transit'
 import { InferSelectModel } from 'drizzle-orm'
 
 import { lines } from '../../db/schema/lines'
@@ -40,17 +41,6 @@ type SegmentsFeatureCollection = {
 }
 
 type Stations = Record<StationId, Station>
-
-type Line = {
-    key: string
-    id: LineId
-    name: LineRow['name']
-    type: LineRow['type']
-    transportMode: NonNullable<LineRow['transportMode']>
-    isCircular: LineRow['isCircular']
-    color: LineRow['color']
-    stations: StationId[]
-}
 
 type Lines = Line[]
 

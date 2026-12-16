@@ -10,7 +10,8 @@
         "./fund": "./src/fund.ts",
         "./report-gate": "./src/report-gate.ts",
         "./report-notifications": "./src/report-notifications.ts",
-        "./telegram-reports": "./src/telegram-reports.ts"
+        "./telegram-reports": "./src/telegram-reports.ts",
+        "./transit": "./src/transit.ts"
     },
     "scripts": {
         "format": "prettier --write .",
@@ -18,6 +19,7 @@
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {
+        "@freifahren/cities": "workspace:*",
         "zod": "^4.1.12"
     },
     "devDependencies": {

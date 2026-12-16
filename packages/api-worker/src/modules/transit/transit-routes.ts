@@ -1,4 +1,4 @@
-import { ROUTE_TYPES, TRANSPORT_MODES } from '@freifahren/cities'
+import { transitLinesSchema } from '@freifahren/contracts/transit'
 import { z } from 'zod'
 
 import { Env } from '../../app-env'
@@ -13,19 +13,6 @@ export const getStations = defineRoute<Env>()({
     },
 })
 
-const linesResponseSchema = z.array(
-    z.object({
-        id: z.string(),
-        key: z.string(),
-        name: z.string(),
-        type: z.enum(ROUTE_TYPES),
-        transportMode: z.enum(TRANSPORT_MODES),
-        isCircular: z.boolean(),
-        color: z.string(),
-        stations: z.array(z.string()),
-    })
-)
-
 export const getLines = defineRoute<Env>()({
     method: 'get' as const,
     path: '/lines',
@@ -33,7 +20,7 @@ export const getLines = defineRoute<Env>()({
         const transitNetworkDataService = c.get('transitNetworkDataService')
         // Validate the output so an out-of-enum line type (e.g. a stale
         // "unknown") fails loudly here instead of leaking to clients.
-        const lines = linesResponseSchema.parse(await transitNetworkDataService.getLines())
+        const lines = transitLinesSchema.parse(await transitNetworkDataService.getLines())
         return c.json(lines)
     },
 })

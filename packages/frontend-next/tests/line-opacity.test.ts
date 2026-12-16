@@ -18,15 +18,15 @@ vi.mock('@/api/transit', () => ({
 
 const lines = [
   { id: 'S1', type: 'light_rail', transportMode: 's_bahn' },
-  { id: 'U2', type: 'subway' },
-  { id: 'M27', type: 'bus' },
-  { id: 'M10', type: 'tram' },
+  { id: 'U2', type: 'subway', transportMode: 'subway' },
+  { id: 'M27', type: 'bus', transportMode: 'bus' },
+  { id: 'M10', type: 'tram', transportMode: 'tram' },
   { id: '100', type: 'bus', transportMode: 'bus' },
-  { id: 'reported', type: 'bus' },
+  { id: 'reported', type: 'bus', transportMode: 'bus' },
   { id: '5', type: 'tram', transportMode: 'stadtbahn' },
 ];
 
-it('fades surface lines with zoom even when cached lines lack transport modes', () => {
+it('fades surface lines with zoom while keeping reported and rapid transit lines visible', () => {
   const opacity = createExpression(LINE_OPACITY);
   if (opacity.result === 'error') throw new Error(JSON.stringify(opacity.value));
   const segments = useTypedSegments()!;

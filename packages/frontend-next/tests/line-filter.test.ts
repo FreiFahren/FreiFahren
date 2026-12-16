@@ -19,8 +19,7 @@ vi.mock('react', () => ({
 }));
 vi.mock('@/api/transit', () => {
   const lines = [
-    // Older line responses lack a service key. The shared stop must still show at overview zoom.
-    { id: 'S1', transportMode: 's_bahn', name: 'S1', type: 'light_rail' },
+    { id: 'S1', transportMode: 's_bahn', name: 'S1', key: 'S1', type: 'light_rail' },
     { id: '5-a', transportMode: 'stadtbahn', name: '5', key: '5', type: 'light_rail' },
     { id: '5-b', transportMode: 'stadtbahn', name: '5', key: '5', type: 'tram' },
     { id: 'M27', transportMode: 'bus', name: 'M27', key: 'M27', type: 'bus' },
