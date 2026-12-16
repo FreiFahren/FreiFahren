@@ -1,0 +1,7 @@
+<p>FreiFahren shows ticket inspections on public transport on a live map. Anyone can report an inspection they see; the report appears on everyone's map right away.</p>
+<ul>
+<li>Live map of current inspections</li>
+<li>Report an inspection in a few taps</li>
+<li>Reports from the community Telegram group are included</li>
+</ul>
+<p>This F-Droid build contains no Google libraries and no crash reporting or analytics SDKs, and it never updates itself over the air: every version is built from source.</p>

@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsr generate && tsc -b && vite build",
     "build:ios": "CAPACITOR=true bun run build && bunx cap sync ios",
+    "build:android": "CAPACITOR=true bun run build && bunx cap sync android",
+    "build:android:foss": "CAPACITOR=true FOSS=true VITE_POSTHOG_KEY= VITE_SENTRY_DSN= bun run build && FOSS=true bunx cap sync android",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
@@ -16,6 +18,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor/android": "^8.4.0",
     "@capacitor/app": "^8.1.0",
     "@capacitor/core": "^8.4.0",
     "@capacitor/geolocation": "^8.2.0",
