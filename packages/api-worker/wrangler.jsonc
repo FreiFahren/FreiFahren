@@ -8,6 +8,8 @@
     "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
     "cache": {
         "enabled": true,
+        // Zone tag purges do not clear Workers Caching. Start cold after each seed and deploy.
+        "cross_version_cache": false,
     },
     "version_metadata": {
         "binding": "CF_VERSION_METADATA",
