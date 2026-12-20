@@ -34,10 +34,10 @@ function moveCamera(map: MapRef, camera: Parameters<MapRef['jumpTo']>[0], animat
  * re-centers and resumes. Mounted as a MapLibre control so it stacks above the attribution in the
  * bottom-right corner instead of being positioned around it by hand.
  */
-export function CenterOnUserButton({ onRequest }: { onRequest?: () => void }) {
+export function CenterOnUserButton() {
   const { t } = useTranslation(NAMESPACE);
   const { current: map } = useMap();
-  const { position: rawPosition, status } = useGeolocation();
+  const { position: rawPosition } = useGeolocation();
   // The basemap only covers the current city, so a fix elsewhere (e.g. right after switching to
   // another city) is neither followed nor offered as a re-center target.
   const position =
@@ -75,16 +75,11 @@ export function CenterOnUserButton({ onRequest }: { onRequest?: () => void }) {
   });
   useEffect(() => followPosition(), [position]);
 
-  if (position ? following : !onRequest) return null;
+  if (!position || following) return null;
 
   const center = () => {
     if (!map) return;
     selectionTap();
-    if (!position) {
-      setFollowing(true);
-      onRequest?.();
-      return;
-    }
     track('map_centered_on_user', {});
     setFollowing(true);
     moveCamera(
@@ -104,8 +99,7 @@ export function CenterOnUserButton({ onRequest }: { onRequest?: () => void }) {
         variant="secondary"
         size="icon"
         onClick={center}
-        disabled={status === 'loading'}
-        aria-label={t(position ? 'center' : 'share')}
+        aria-label={t('center')}
         className="bg-card text-foreground hover:bg-card/80 size-11 rounded-lg shadow-[0_6px_16px_rgba(0,0,0,0.28)]"
       >
         <Navigation className="size-5" />

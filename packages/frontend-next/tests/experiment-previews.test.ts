@@ -13,21 +13,24 @@ afterEach(() => {
 
 it.each([
   ['/', 'test', 'test'],
-  ['/?map-location-button=control', 'control', 'test'],
+  ['/?report-direction-hint=control', 'control', 'test'],
   ['/?contribute-modal-timing=control', 'test', 'control'],
-] as const)('previews both experiment paths at %s without analytics', async (url, map, report) => {
-  vi.stubEnv('VITE_PREVIEW', 'true');
-  vi.stubEnv('VITE_POSTHOG_KEY', '');
-  window.history.replaceState(null, '', url);
-  const { assignExperimentVariant } = await import('@/lib/experiments');
-  const { FEATURE_FLAGS, getFeatureFlagVariant } = await import('@/lib/feature-flags');
-  window.history.replaceState(null, '', '/report');
-  const assigned = vi.fn();
-  assignExperimentVariant('map-location-button', assigned);
-  expect(assigned).toHaveBeenCalledWith(map);
-  expect(getFeatureFlagVariant(FEATURE_FLAGS.contributeModalTiming)).toBe(report);
-  expect(enqueuePostHog).not.toHaveBeenCalled();
-});
+] as const)(
+  'previews both experiment paths at %s without analytics',
+  async (url, direction, timing) => {
+    vi.stubEnv('VITE_PREVIEW', 'true');
+    vi.stubEnv('VITE_POSTHOG_KEY', '');
+    window.history.replaceState(null, '', url);
+    const { assignExperimentVariant } = await import('@/lib/experiments');
+    const { FEATURE_FLAGS, getFeatureFlagVariant } = await import('@/lib/feature-flags');
+    window.history.replaceState(null, '', '/report');
+    const assigned = vi.fn();
+    assignExperimentVariant('report-direction-hint', assigned);
+    expect(assigned).toHaveBeenCalledWith(direction);
+    expect(getFeatureFlagVariant(FEATURE_FLAGS.contributeModalTiming)).toBe(timing);
+    expect(enqueuePostHog).not.toHaveBeenCalled();
+  },
+);
 
 it.each([
   [undefined, ''],

@@ -168,7 +168,7 @@ export function UserLocationControl() {
   return (
     <>
       <UserLocationLayer />
-      <CenterOnUserButton onRequest={sharing.requestFromButton} />
+      <CenterOnUserButton />
       {sharing.visible && (
         <LocationPermissionPrompt
           source="map"
