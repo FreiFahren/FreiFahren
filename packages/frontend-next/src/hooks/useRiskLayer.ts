@@ -1,7 +1,8 @@
-import type { TransportMode } from '@freifahren/cities';
+import { TRANSPORT_MODES, type TransportMode } from '@freifahren/cities';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { setSuperProperties, track } from '@/lib/analytics';
+import { currentCity } from '@/lib/city';
 import { safeLocalStorage } from '@/lib/safe-storage';
 
 // Which transit layer the map shows: risk-colored segments ('RISK') or plain line colors
@@ -12,15 +13,35 @@ import { safeLocalStorage } from '@/lib/safe-storage';
 type Layer = 'RISK' | 'LINES';
 
 const STORAGE_KEY = 'defaultLayer';
+const FILTER_KEY = `freifahren.hiddenLineGroups.${currentCity.slug}`;
 const DEFAULT_LAYER: Layer = 'RISK';
 
 function readInitial(): Layer {
   return safeLocalStorage.getItem(STORAGE_KEY) === 'LINES' ? 'LINES' : DEFAULT_LAYER;
 }
 
+function readHiddenGroups(): ReadonlySet<TransportMode> {
+  const stored = safeLocalStorage.getItem(FILTER_KEY);
+  if (!stored) return new Set();
+  try {
+    const groups: unknown = JSON.parse(stored);
+    if (Array.isArray(groups)) {
+      return new Set(TRANSPORT_MODES.filter((mode) => groups.includes(mode)));
+    }
+  } catch {
+    // Ignore malformed preferences.
+  }
+  return new Set();
+}
+
+function saveHiddenGroups(next: ReadonlySet<TransportMode>) {
+  hiddenGroups = next;
+  if (next.size) safeLocalStorage.setItem(FILTER_KEY, JSON.stringify([...next]));
+  else safeLocalStorage.removeItem(FILTER_KEY);
+}
+
 let layer = readInitial();
-// Mode selection lasts until reload.
-let hiddenGroups: ReadonlySet<TransportMode> = new Set();
+let hiddenGroups = readHiddenGroups();
 const listeners = new Set<() => void>();
 
 function setLayer(next: Layer) {
@@ -51,7 +72,7 @@ export function setLineGroupVisible(group: TransportMode, visible: boolean) {
   const next = new Set(hiddenGroups);
   if (visible) next.delete(group);
   else next.add(group);
-  hiddenGroups = next;
+  saveHiddenGroups(next);
   track('line_filter_changed', { group, visible, hidden_count: next.size });
   notify();
 }
@@ -59,7 +80,7 @@ export function setLineGroupVisible(group: TransportMode, visible: boolean) {
 export function resetLineFilter() {
   if (!hiddenGroups.size) return;
   track('line_filter_reset', { hidden_count: hiddenGroups.size });
-  hiddenGroups = new Set();
+  saveHiddenGroups(new Set());
   notify();
 }
 

@@ -102,3 +102,35 @@ it('filters station dots and labels by visible services and promotes bus stops a
   resetLineFilter();
   expect(useStops()).toEqual(initial);
 });
+
+it('restores hidden modes on reload and clears them when all modes are shown', async () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+  });
+  async function reload() {
+    vi.resetModules();
+    return import('@/hooks/useRiskLayer');
+  }
+
+  try {
+    setLineGroupVisible('bus', false);
+    setLineGroupVisible('s_bahn', false);
+    const restored = await reload();
+    expect(restored.useHiddenLineGroups()).toEqual(new Set(['bus', 's_bahn']));
+    restored.setLineGroupVisible('bus', true);
+    const partial = await reload();
+    expect(partial.useHiddenLineGroups()).toEqual(new Set(['s_bahn']));
+    partial.setLineGroupVisible('s_bahn', true);
+    const cleared = await reload();
+    expect(cleared.useHiddenLineGroups().size).toBe(0);
+    cleared.setLineGroupVisible('bus', false);
+    cleared.resetLineFilter();
+    expect((await reload()).useHiddenLineGroups().size).toBe(0);
+  } finally {
+    resetLineFilter();
+    vi.unstubAllGlobals();
+  }
+});
