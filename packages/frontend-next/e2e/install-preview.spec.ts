@@ -9,8 +9,9 @@ test.use({
   viewport: { width: 320, height: 568 },
 });
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem('legalDisclaimerAcceptedAt', new Date().toISOString()),
+  await page.addInitScript(
+    (acceptedAt) => localStorage.setItem('legalDisclaimerAcceptedAt', acceptedAt),
+    new Date().toISOString(),
   );
 });
 
@@ -58,23 +59,34 @@ test('complete the manual installation guide from the banner', async ({ page }) 
 });
 
 test('dismissing the banner keeps it hidden after reload', async ({ page }) => {
+  // Pause before navigation. The stats toast expires after seven seconds, and
+  // a busy browser can miss a pause scheduled between layout measurements.
+  const now = Date.now();
+  await page.clock.install({ time: new Date(now - 60_000) });
+  await page.clock.pauseAt(new Date(now));
   await page.route('**/v0/reports?**', (route) =>
     route.fulfill({
       json: [
         {
-          timestamp: new Date(Date.now() - 60_000).toISOString(),
+          timestamp: new Date(now - 60_000).toISOString(),
           stationId: 'demo',
           lineId: null,
           directionId: null,
           isPredicted: false,
-          expiresAt: new Date(Date.now() - 1000).toISOString(),
+          expiresAt: new Date(now - 1000).toISOString(),
         },
       ],
     }),
   );
-  await page.goto('/');
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
   const bubble = page.getByRole('status').filter({ has: page.locator('a[href*="reports"]') });
-  await expect(bubble).toBeVisible();
+  // Allow the query notifications to render, then hold time still through dismissal.
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(50);
+      return bubble.isVisible();
+    })
+    .toBe(true);
   async function reportGap() {
     const [search, stats, settings, risk] = await Promise.all([
       page.getByRole('textbox').first().boundingBox(),
@@ -97,7 +109,8 @@ test('dismissing the banner keeps it hidden after reload', async ({ page }) => {
   await dismiss.click();
   await expect(dismiss).toBeHidden();
   expect(await reportGap()).toBe(gap);
-  await page.reload();
+  await page.clock.resume();
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('link', { name: 'Einstellungen öffnen' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Installieren', exact: true })).toBeHidden();
 });

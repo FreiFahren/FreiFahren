@@ -35,10 +35,15 @@ for (const keyboard of [0, 280]) {
 
     const sheetWidth = isMobile ? width : 448;
     await expect
-      .poll(async () => {
-        const box = (await sheet.boundingBox())!;
-        return [box.x, box.width, Math.round(box.y + box.height)];
-      })
+      .poll(
+        () =>
+          sheet.evaluate((el) => {
+            const { x, width, bottom } = el.getBoundingClientRect();
+            return [x, width, Math.round(bottom)];
+          }),
+        // A single layout read can exceed five seconds while the map initializes on CI.
+        { timeout: 15_000 },
+      )
       .toEqual([(width - sheetWidth) / 2, sheetWidth, height - keyboard]);
 
     const close = sheet.getByRole('button', { name: 'Close', exact: true });

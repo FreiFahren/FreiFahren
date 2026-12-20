@@ -84,7 +84,7 @@ async function openStation(page: Page, id: string) {
   await page.addInitScript(() =>
     localStorage.setItem('legalDisclaimerAcceptedAt', new Date().toISOString()),
   );
-  await page.goto(`/station/${id}?city=berlin`);
+  await page.goto(`/station/${id}?city=berlin`, { waitUntil: 'domcontentloaded' });
 }
 
 test('one preload serves every line, warm navigation and returning to the station', async ({
@@ -111,7 +111,6 @@ test('one preload serves every line, warm navigation and returning to the statio
   }
   expect(batches).toHaveLength(1);
   expect(singles).toHaveLength(0);
-  await page.screenshot({ path: test.info().outputPath('station.png') });
 });
 
 test('navigation during an unfinished preload reuses the in-flight request', async ({
@@ -136,10 +135,12 @@ test('navigation during an unfinished preload reuses the in-flight request', asy
   const name = station.names[0];
   await page.locator(`a[href^="/line/${encodeURIComponent(name)}?"]`).click();
   await expect(page.locator('[aria-busy="true"]')).toBeVisible();
+  // Wait for delivery of the held batch separately from rendering the line details.
+  const delivered = page.waitForResponse((response) => isBatch(response.url()));
   release();
-  await expect(page.locator('#line-typical-activity-heading')).toBeVisible();
+  expect((await delivered).ok()).toBe(true);
+  await expect(page.locator('#line-typical-activity-heading')).toBeVisible({ timeout: 15_000 });
   expect(singles).toHaveLength(0);
-  await page.screenshot({ path: test.info().outputPath('line.png') });
 });
 
 test('a failed batch retries and leaves line navigation usable', async ({ page, request }) => {
