@@ -278,7 +278,7 @@ jobs:
             github.event_name == 'workflow_dispatch' ||
             (github.event.action == 'closed' &&
              github.event.pull_request.head.repo.full_name == github.repository)
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-slim
         concurrency:
             group: preview-cleanup
             cancel-in-progress: false
@@ -295,6 +295,10 @@ jobs:
         steps:
             - name: Check out code
               uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+                  sparse-checkout-cone-mode: false
+                  sparse-checkout: /.github/scripts/cleanup-previews.mjs
             - name: Set up Node
               uses: actions/setup-node@v4
               with:
