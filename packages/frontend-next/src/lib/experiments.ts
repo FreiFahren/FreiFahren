@@ -45,30 +45,34 @@ export function assignExperimentVariant(
     onAssigned(variant);
   }
 
-  // Fall back without exposure when analytics is blocked or flags never arrive.
+  // Fall back without exposure when analytics is blocked or flags never arrive. A session without
+  // the SDK falls back at once; the timeout covers flags that are slow or never answer.
   const timeout = setTimeout(() => assign(onUnavailable), 2000);
-  enqueuePostHog((posthog) => {
-    if (finished) return;
-    unsubscribe = posthog.onFeatureFlags((_, variants, context) => {
+  enqueuePostHog(
+    (posthog) => {
       if (finished) return;
-      const variant = variants[key];
-      if (context?.errorsLoading) {
-        assign(onUnavailable);
-        return;
-      }
-      if (variant !== 'control' && variant !== 'test') {
-        assign(false);
-        return;
-      }
-      if (!recordExposure) {
-        assign(variant);
-        return;
-      }
-      const value = posthog.getFeatureFlag(key, { fresh: true });
-      assign(value === 'control' || value === 'test' ? value : false);
-    });
-    // The SDK calls back synchronously when flags are already loaded.
-    if (finished) unsubscribe();
-  });
+      unsubscribe = posthog.onFeatureFlags((_, variants, context) => {
+        if (finished) return;
+        const variant = variants[key];
+        if (context?.errorsLoading) {
+          assign(onUnavailable);
+          return;
+        }
+        if (variant !== 'control' && variant !== 'test') {
+          assign(false);
+          return;
+        }
+        if (!recordExposure) {
+          assign(variant);
+          return;
+        }
+        const value = posthog.getFeatureFlag(key, { fresh: true });
+        assign(value === 'control' || value === 'test' ? value : false);
+      });
+      // The SDK calls back synchronously when flags are already loaded.
+      if (finished) unsubscribe();
+    },
+    () => assign(onUnavailable),
+  );
   return cancel;
 }

@@ -15,11 +15,12 @@ export const PERSISTENT_PERSISTENCE = Capacitor.isNativePlatform() ? 'localStora
 // it finishes loading are buffered here and flushed in order, so startup events aren't lost.
 
 type PostHogOp = (ph: PostHog) => void;
+type QueuedOp = { op: PostHogOp; onUnavailable?: () => void };
 
 let instance: PostHog | null = null;
 let disabled = false;
 let loadPromise: Promise<void> | null = null;
-const queue: PostHogOp[] = [];
+const queue: QueuedOp[] = [];
 // Cap the buffer so a session that never loads the SDK (dev without a key) can't grow it unbounded.
 const MAX_QUEUED = 500;
 let flagAccountId: string | null = null;
@@ -44,14 +45,24 @@ export function getDistinctId(): string | undefined {
   return typeof distinctId === 'string' && distinctId.length > 0 ? distinctId : undefined;
 }
 
-export function enqueuePostHog(op: PostHogOp): void {
+// `onUnavailable` runs instead of `op` once it is clear the SDK will never load (no key, or the
+// import failed), so callers waiting on PostHog can fall back right away instead of on a timer.
+export function enqueuePostHog(op: PostHogOp, onUnavailable?: () => void): void {
   if (instance) {
     op(instance);
     return;
   }
-  if (disabled) return;
-  if (queue.length >= MAX_QUEUED) queue.shift();
-  queue.push(op);
+  if (disabled) {
+    onUnavailable?.();
+    return;
+  }
+  if (queue.length >= MAX_QUEUED) queue.shift()?.onUnavailable?.();
+  queue.push({ op, onUnavailable });
+}
+
+function disable(): void {
+  disabled = true;
+  for (const { onUnavailable } of queue.splice(0)) onUnavailable?.();
 }
 
 let versionProperties: { app_version?: string; app_build?: string; bundle_build: string } = {
@@ -104,8 +115,7 @@ export function loadPostHog(persistent: boolean): Promise<void> {
 
   const apiKey = optionalEnv('VITE_POSTHOG_KEY');
   if (!apiKey) {
-    disabled = true;
-    queue.length = 0;
+    disable();
     loadPromise = Promise.resolve();
     return loadPromise;
   }
@@ -148,15 +158,13 @@ export function loadPostHog(persistent: boolean): Promise<void> {
     await loadVersion();
     registerPostHogRuntimeContext(posthog);
     instance = posthog;
-    for (const op of queue) op(posthog);
-    queue.length = 0;
+    for (const { op } of queue.splice(0)) op(posthog);
   });
   // Analytics is non-critical: a content blocker or a stale chunk can make the dynamic import
   // resolve empty (destructuring `default` then throws) or reject outright. Swallow it and disable
   // capture so it doesn't surface as an unhandled rejection.
   loadPromise = loadPromise.catch(() => {
-    disabled = true;
-    queue.length = 0;
+    disable();
   });
   return loadPromise;
 }
