@@ -8,7 +8,7 @@ workflow=${workflow%@*}
 shared=(../cities ../contracts ../../package.json ../../bun.lock ../../bunfig.toml ../../.github/scripts)
 case "$component" in
     frontend)
-        inputs=(../frontend-next ../ui)
+        inputs=(../ui)
         url=$APP_URL
         ;;
     api)
@@ -21,7 +21,10 @@ version=$(
     {
         git rev-parse "HEAD:$workflow"
         git ls-tree -z HEAD -- "${inputs[@]}" "${shared[@]}"
-        if [[ $component == api ]]; then
+        if [[ $component == frontend ]]; then
+            # E2E inputs affect the checks, but are never bundled in the deployed app.
+            git ls-files -s -z -- . ':(exclude)e2e/**' ':(exclude)playwright.preview.config.ts'
+        else
             # Replacing a database changes the Worker bindings even with identical code.
             jq -cS '.previews' "$PREVIEW_CONFIG"
         fi

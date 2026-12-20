@@ -104,6 +104,14 @@ jobs:
               if: steps.filter.outputs.api == 'true'
               run: bun install --frozen-lockfile
 
+            - name: Start installing Playwright browsers
+              if: steps.filter.outputs.api == 'true'
+              working-directory: packages/frontend-next
+              env:
+                  CLOUDFLARE_API_TOKEN: ''
+                  CLOUDFLARE_ACCOUNT_ID: ''
+              run: ../../.github/scripts/preview-e2e.sh setup
+
             # In the background, so the build overlaps with the API steps the way the separate
             # frontend job used to; "Deploy preview frontend" picks up the result.
             #
@@ -289,6 +297,26 @@ jobs:
                         auto_inactive: true,
                         description: "This PR's own API and database; reports stay here.",
                       })
+
+            # A reused Worker still needs to pass the tests in this checkout.
+            - name: Run frontend end-to-end tests
+              id: e2e_test
+              if: steps.filter.outputs.api == 'true'
+              working-directory: packages/frontend-next
+              env:
+                  CLOUDFLARE_API_TOKEN: ''
+                  CLOUDFLARE_ACCOUNT_ID: ''
+              run: ../../.github/scripts/preview-e2e.sh test
+
+            - name: Upload Playwright failure diagnostics
+              if: failure() && steps.e2e_test.outcome == 'failure'
+              uses: actions/upload-artifact@v4
+              with:
+                  name: preview-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+                  retention-days: 7
+                  path: |
+                      ${{ runner.temp }}/preview-e2e/*.log
+                      packages/frontend-next/test-results/
 
     cleanup:
         if: >-
