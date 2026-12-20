@@ -49,6 +49,8 @@ export type ReportSelectionContextValue = {
   visibleLines: Line[];
   visibleStations: Station[];
   directionOptions: Station[];
+  /** The station has directions, but they can only be listed once its line is known. */
+  directionNeedsLine: boolean;
 };
 
 export const ReportSelectionContext = createContext<ReportSelectionContextValue | null>(null);

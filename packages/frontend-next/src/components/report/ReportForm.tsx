@@ -1,7 +1,7 @@
 import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronRight, MapPin, Search, TriangleAlert } from 'lucide-react';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { type Station } from '@/api/transit';
@@ -21,6 +21,7 @@ import {
   openContributeModal,
   shouldOpenContributeAfterReport,
 } from '@/lib/contribute-modal';
+import { assignExperimentVariant, type ExperimentVariant } from '@/lib/experiments';
 import { FEATURE_FLAGS, getFeatureFlagVariant } from '@/lib/feature-flags';
 import { distanceMeters } from '@/lib/geo';
 import { stationMatcher } from '@/lib/station-search';
@@ -231,11 +232,27 @@ function StationPicker() {
   );
 }
 
+// The hint could also read as if a direction were required, so it runs as an experiment that
+// compares how many riders still finish a report. Riders only enter it once they see a station
+// whose directions depend on the line.
+function useDirectionHint(eligible: boolean): boolean {
+  const [variant, setVariant] = useState<ExperimentVariant | false | null>(null);
+
+  useEffect(() => {
+    if (!eligible || variant !== null) return;
+    return assignExperimentVariant('report-direction-hint', setVariant);
+  }, [eligible, variant]);
+
+  return eligible && variant === 'test';
+}
+
 function DirectionPicker() {
   const { t } = useTranslation(NAMESPACE);
-  const { directionStationId, selectDirection, directionOptions } = useReportSelection();
+  const { directionStationId, selectDirection, directionOptions, directionNeedsLine } =
+    useReportSelection();
+  const showHint = useDirectionHint(directionOptions.length === 0 && directionNeedsLine);
 
-  if (directionOptions.length === 0) return null;
+  if (directionOptions.length === 0 && !showHint) return null;
 
   return (
     <section className="mt-6 px-4">
@@ -247,6 +264,7 @@ function DirectionPicker() {
           className={cn(!directionStationId && 'invisible')}
         />
       </div>
+      {showHint && <p className="text-muted-foreground px-3 text-sm">{t('directionNeedsLine')}</p>}
       <ul>
         {directionOptions.map((station) => (
           <li key={station.id} className="border-border/60 border-b last:border-b-0">

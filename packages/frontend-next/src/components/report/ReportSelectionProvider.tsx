@@ -106,6 +106,14 @@ export function ReportSelectionProvider({
       ? variants.filter((line) => line.stations.includes(derivedStation.id)).flatMap(termini)
       : [];
   const directionOptions = stationsById(endpoints, stations);
+  // Listing the directions of every line at a busy stop would push the form far below the fold
+  // on small phones, so without a line the picker only says where its directions come from.
+  const directionNeedsLine =
+    derivedStation !== undefined &&
+    activeLineKey === null &&
+    visibleLines.some(
+      (line) => !modeLines.some((variant) => variant.key === line.key && variant.isCircular),
+    );
 
   const directionStationId = directionOptions.some((s) => s.id === directionStationIdState)
     ? directionStationIdState
@@ -136,6 +144,7 @@ export function ReportSelectionProvider({
     visibleLines,
     visibleStations,
     directionOptions,
+    directionNeedsLine,
   };
 
   return <ReportSelectionContext value={value}>{children}</ReportSelectionContext>;
