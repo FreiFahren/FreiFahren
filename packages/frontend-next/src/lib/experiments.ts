@@ -1,13 +1,10 @@
 import { enqueuePostHog } from '@/lib/posthog-client';
-import { isPreviewBuild, optionalEnv } from '@/lib/utils';
+import { isPreviewBuild } from '@/lib/utils';
 
 export type ExperimentVariant = 'control' | 'test';
 
 // Read once so client-side navigation (e.g. opening a report) cannot drop a preview override.
-const previewParams =
-  isPreviewBuild && !optionalEnv('VITE_POSTHOG_KEY')
-    ? new URLSearchParams(window.location.search)
-    : null;
+const previewParams = isPreviewBuild ? new URLSearchParams(window.location.search) : null;
 
 export function previewVariant(key: string): ExperimentVariant | undefined {
   if (!previewParams) return undefined;

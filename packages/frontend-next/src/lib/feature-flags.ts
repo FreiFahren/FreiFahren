@@ -25,8 +25,8 @@ const values = new Map<FlagKey, boolean>();
 const variants = new Map<FlagKey, string | boolean>();
 const listeners = new Set<() => void>();
 let subscribed = false;
-// Keyless dev and PR previews show every feature; setting a key there exercises real targeting.
-const bypassFlags = (import.meta.env.DEV || isPreviewBuild) && !optionalEnv('VITE_POSTHOG_KEY');
+// PR previews always show every feature. Local development can opt into real targeting.
+const bypassFlags = isPreviewBuild || (import.meta.env.DEV && !optionalEnv('VITE_POSTHOG_KEY'));
 
 function notify(): void {
   for (const listener of listeners) listener();
@@ -36,7 +36,7 @@ function notify(): void {
 // after the SDK import resolves, after a reload, and after a local override in the toolbar — so the
 // store tracks every change. Buffered until the SDK is ready; dropped if analytics is disabled.
 function ensureSubscribed(): void {
-  if (subscribed) return;
+  if (subscribed || bypassFlags) return;
   subscribed = true;
   enqueuePostHog((posthog) => {
     const sync = () => {

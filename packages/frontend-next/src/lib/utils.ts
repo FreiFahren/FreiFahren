@@ -5,7 +5,7 @@ export function optionalEnv(key: string): string | undefined {
 
 // A PR preview serves every city from one workers.dev host, so anything keyed off the subdomain
 // (city resolution) or off PostHog (feature flags) needs a different source there.
-export const isPreviewBuild = optionalEnv('VITE_PREVIEW') !== undefined;
+export const isPreviewBuild = optionalEnv('VITE_PREVIEW') === 'true';
 
 function isIosInAppBrowser(ua: string): boolean {
   if (!/iPhone|iPod|iPad/i.test(ua)) return false;
