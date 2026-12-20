@@ -74,15 +74,14 @@ jobs:
                         core.setOutput('api', 'true')
                         return
                       }
-                      const workflow = /^(\.github\/workflows\/preview\.yml|\.github\/scripts\/each-city\.sh)$/
-                      const registry = /^packages\/cities\//
-                      const touches = (...patterns) =>
-                        files.some((file) => patterns.some((pattern) => pattern.test(file.filename)))
+                      const relevant = /^(\.github\/workflows\/preview\.yml|\.github\/scripts\/.*|(bun\.lock|bunfig\.toml|package\.json)|packages\/(api-worker|frontend-next|cities|contracts|ui|worker-kit|report-privacy)\/.*)$/
+                      const changed = files.length >= 3000 || files.some(({filename, previous_filename}) =>
+                        relevant.test(filename) || (previous_filename && relevant.test(previous_filename)))
                       // A frontend preview always gets an isolated API. Pointing it at production
                       // would make report submissions either fail Turnstile or touch live data.
                       core.setOutput(
                         'api',
-                        touches(/^packages\/api-worker\//, /^packages\/frontend-next\//, registry, workflow)
+                        changed
                           ? 'true'
                           : 'false'
                       )
@@ -116,7 +115,10 @@ jobs:
               if: steps.filter.outputs.api == 'true'
               working-directory: packages/frontend-next
               run: |
-                  nohup bash -c 'bun run build; echo $? > "$RUNNER_TEMP/frontend-build.status"' \
+                  ../../.github/scripts/preview-version.sh frontend
+                  if grep -qx 'reuse=true' "$GITHUB_OUTPUT"; then exit 0; fi
+                  # Typechecking stays in the isolated export check and production build.
+                  nohup bash -c 'bun run tsr generate && bun run vite build; echo $? > "$RUNNER_TEMP/frontend-build.status"' \
                     > "$RUNNER_TEMP/frontend-build.log" 2>&1 &
               env:
                   # Every rendered preview has its own API and databases, including frontend-only PRs.
@@ -188,9 +190,19 @@ jobs:
                   path: packages/api-worker/.preview-databases.json
                   key: ${{ steps.inputs.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
 
-            - name: Deploy preview API worker
+            - name: Compare live API and database bindings
+              id: live_api
               if: steps.filter.outputs.api == 'true'
-              run: bun run wrangler preview --config "$PREVIEW_CONFIG" --name "pr-$PR_NUMBER" --ignore-base-config
+              run: ../../.github/scripts/preview-version.sh api
+
+            - name: Deploy preview API worker
+              if: steps.filter.outputs.api == 'true' && steps.live_api.outputs.reuse != 'true'
+              env:
+                  VERSION: ${{ steps.live_api.outputs.version }}
+              run: |
+                  jq --arg version "$VERSION" '.previews.vars.PREVIEW_VERSION = $version' "$PREVIEW_CONFIG" > "$PREVIEW_CONFIG.tmp"
+                  mv "$PREVIEW_CONFIG.tmp" "$PREVIEW_CONFIG"
+                  bun run wrangler preview --config "$PREVIEW_CONFIG" --name "pr-$PR_NUMBER" --ignore-base-config
 
             - name: Smoke test every city
               if: steps.filter.outputs.api == 'true'
@@ -221,7 +233,7 @@ jobs:
             # Runs even when an API step failed, as the frontend job did: the two previews deploy
             # independently, and only the deployment record below needs both.
             - name: Deploy preview frontend
-              if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
+              if: ${{ !cancelled() && steps.frontend.outcome == 'success' && steps.frontend.outputs.reuse != 'true' }}
               working-directory: packages/frontend-next
               run: |
                   set -euo pipefail
@@ -229,14 +241,19 @@ jobs:
                     [ -f "$RUNNER_TEMP/frontend-build.status" ] && break
                     sleep 1
                   done
-                  echo "::group::bun run build"
+                  echo "::group::Build frontend preview"
                   cat "$RUNNER_TEMP/frontend-build.log"
                   echo "::endgroup::"
                   if [ "$(cat "$RUNNER_TEMP/frontend-build.status" 2>/dev/null)" != 0 ]; then
                     echo "::error::The frontend build failed or did not finish"
                     exit 1
                   fi
+                  echo "${{ steps.frontend.outputs.version }}" > dist/preview-version.txt
                   ../api-worker/node_modules/.bin/wrangler preview --name "pr-$PR_NUMBER" --ignore-base-config
+
+            - name: Check frontend availability
+              if: steps.filter.outputs.api == 'true'
+              run: |
                   curl --fail --silent --show-error --retry 8 --retry-delay 3 --retry-all-errors "$APP_URL/" -o /dev/null
 
             - name: Record preview deployment

@@ -48,6 +48,7 @@ export type Bindings = {
     // Scopes the frontend preview CORS allowance to our own account so another tenant can't claim
     // The `frontend-pr-<n>` name pattern and gain production API access. Unset => no previews.
     PREVIEW_WORKERS_SUBDOMAIN?: string
+    PREVIEW_VERSION?: string
     NODE_ENV?: string
     SENTRY_DSN?: string
     // Git SHA injected at deploy via `wrangler deploy --var SENTRY_RELEASE:<sha>`; tags Sentry

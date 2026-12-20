@@ -40,6 +40,13 @@ export default withSentry(
     }),
     {
         fetch: (request, env, ctx) => {
+            if (
+                env.REPORT_GATE_MODE === 'preview-open' &&
+                env.PREVIEW_VERSION !== undefined &&
+                new URL(request.url).pathname === '/preview-version.txt'
+            ) {
+                return new Response(env.PREVIEW_VERSION, { headers: { 'Cache-Control': 'no-store' } })
+            }
             const rayId = request.headers.get('cf-ray')
             if (rayId !== null) setTag('cloudflare.ray_id', rayId)
             return app.fetch(request, env, ctx)
