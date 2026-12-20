@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-export function useKeyboardScrollArea() {
+export function useKeyboardScrollArea(onKeyboardChange?: (visible: boolean) => void) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -9,6 +9,13 @@ export function useKeyboardScrollArea() {
     const viewport = window.visualViewport;
 
     const keepFormVisible = () => {
+      if (onKeyboardChange) {
+        const nativeInset = getComputedStyle(scrollArea).getPropertyValue('--keyboard-inset');
+        // Browser chrome can also shrink the viewport. Ignore small changes and pinch zoom.
+        const browserKeyboard = viewport?.scale === 1 && window.innerHeight - viewport.height > 100;
+        onKeyboardChange(parseFloat(nativeInset) > 0 || browserKeyboard);
+      }
+
       const focused = document.activeElement;
       if (!(focused instanceof HTMLElement) || !scrollArea.contains(focused)) return;
       if (!focused.matches('input, textarea, select, [contenteditable="true"]')) return;
@@ -19,9 +26,9 @@ export function useKeyboardScrollArea() {
         bounds.bottom,
         (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight),
       );
-      const form = focused.closest('form');
+      const group = focused.closest('form, [data-keyboard-group]');
       const target =
-        form && form.getBoundingClientRect().height <= bottom - top - 32 ? form : focused;
+        group && group.getBoundingClientRect().height <= bottom - top - 32 ? group : focused;
       const targetBounds = target.getBoundingClientRect();
       if (targetBounds.bottom > bottom - 16) {
         scrollArea.scrollTop += targetBounds.bottom - bottom + 16;
@@ -39,6 +46,10 @@ export function useKeyboardScrollArea() {
       keepFormVisible();
     };
 
+    // WebKit can coalesce a viewport resize and a native inset change into one
+    // frame with unchanged dimensions, so ResizeObserver alone can miss the switch.
+    const insetObserver = onKeyboardChange ? new MutationObserver(keepFormVisible) : null;
+    insetObserver?.observe(document.documentElement, { attributeFilter: ['style'] });
     const observer = new ResizeObserver(keepFormVisible);
     observer.observe(scrollArea);
     scrollArea.addEventListener('focusin', keepFormVisible);
@@ -48,6 +59,7 @@ export function useKeyboardScrollArea() {
     updateBrowserInset();
 
     return () => {
+      insetObserver?.disconnect();
       observer.disconnect();
       scrollArea.removeEventListener('focusin', keepFormVisible);
       viewport?.removeEventListener('resize', updateBrowserInset);
@@ -55,7 +67,7 @@ export function useKeyboardScrollArea() {
       window.removeEventListener('resize', updateBrowserInset);
       scrollArea.style.removeProperty('--browser-keyboard-inset');
     };
-  }, []);
+  }, [onKeyboardChange]);
 
   return ref;
 }

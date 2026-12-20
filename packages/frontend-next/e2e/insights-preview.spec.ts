@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 test.skip(!process.env.PREVIEW_URL || !process.env.PREVIEW_API_URL, 'Requires an isolated preview');
 const api = process.env.PREVIEW_API_URL!;
@@ -61,7 +61,7 @@ for (const city of [
   'stuttgart',
   'potsdam',
 ]) {
-  test(`${city}: batch agrees with individual line responses`, async ({ request }) => {
+  test(`${city}: batch matches individual lines`, { tag: '@api' }, async ({ request }) => {
     const station = await stationFixture(request, city);
     const batch = await request.get(
       `${api}/v0/insights/lines?names=${encodeURIComponent(station.names.sort().join(','))}&city=${city}`,
@@ -80,11 +80,12 @@ for (const city of [
   });
 }
 
-test.beforeEach(async ({ page }) => {
+async function openStation(page: Page, id: string) {
   await page.addInitScript(() =>
     localStorage.setItem('legalDisclaimerAcceptedAt', new Date().toISOString()),
   );
-});
+  await page.goto(`/station/${id}?city=berlin`);
+}
 
 test('one preload serves every line, warm navigation and returning to the station', async ({
   page,
@@ -98,7 +99,7 @@ test('one preload serves every line, warm navigation and returning to the statio
     if (isSingle(request.url())) singles.push(request.url());
   });
   const batch = page.waitForResponse((response) => isBatch(response.url()));
-  await page.goto(`/station/${station.id}?city=berlin`);
+  await openStation(page, station.id);
   expect((await batch).ok()).toBe(true);
   await expect(page.getByRole('heading', { name: station.name, exact: true })).toBeVisible();
   for (const name of station.names.slice(0, 3)) {
@@ -131,7 +132,7 @@ test('navigation during an unfinished preload reuses the in-flight request', asy
     await held;
     await route.fulfill({ response });
   });
-  await page.goto(`/station/${station.id}?city=berlin`);
+  await openStation(page, station.id);
   const name = station.names[0];
   await page.locator(`a[href^="/line/${encodeURIComponent(name)}?"]`).click();
   await expect(page.locator('[aria-busy="true"]')).toBeVisible();
@@ -147,7 +148,7 @@ test('a failed batch retries and leaves line navigation usable', async ({ page, 
     route.fulfill({ status: 503, body: '{}' }),
   );
   const recovered = page.waitForResponse((response) => isSingle(response.url()) && response.ok());
-  await page.goto(`/station/${station.id}?city=berlin`);
+  await openStation(page, station.id);
   await recovered;
   await page.locator(`a[href^="/line/${encodeURIComponent(station.names[0])}?"]`).click();
   await expect(page.locator('#line-typical-activity-heading')).toBeVisible();

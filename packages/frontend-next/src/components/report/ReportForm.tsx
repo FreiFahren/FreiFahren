@@ -150,7 +150,10 @@ function StationPicker() {
   );
 
   return (
-    <section className={cn('mt-6 flex flex-col px-4', stationId === null && 'min-h-56 flex-1')}>
+    <section
+      data-keyboard-group
+      className={cn('mt-6 flex flex-col px-4', stationId === null && 'min-h-56 flex-1')}
+    >
       <div className="mb-3 flex items-center justify-between">
         <SectionHeading
           hint={stationId !== null ? undefined : t('required')}
@@ -328,7 +331,8 @@ export function ReportForm() {
   const navigate = useNavigate();
   const { stationId: initialStationId, lineName: initialLineKey } = routeApi.useSearch();
   const { phase, submit, start, reset, showSuccess, turnstileContainerRef } = useReportSubmission();
-  const scrollAreaRef = useKeyboardScrollArea();
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const scrollAreaRef = useKeyboardScrollArea(setKeyboardVisible);
   const hideTurnstileHost =
     phase.kind === 'form' || phase.kind === 'success' || phase.kind === 'saved_locally';
 
@@ -384,7 +388,9 @@ export function ReportForm() {
                   <LinePicker />
                   <StationPicker />
                   <DirectionPicker />
-                  <SubmitFooter onSubmit={(selection) => void submit(selection)} />
+                  {!keyboardVisible && (
+                    <SubmitFooter onSubmit={(selection) => void submit(selection)} />
+                  )}
                 </ReportLocationStep>
               </div>
             </>
