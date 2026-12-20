@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
+import { previewVariant, type ExperimentVariant } from '@/lib/experiments';
 import { enqueuePostHog } from '@/lib/posthog-client';
 import { isPreviewBuild, optionalEnv } from '@/lib/utils';
 
@@ -19,8 +20,6 @@ export const FEATURE_FLAGS = {
 } as const;
 
 type FlagKey = (typeof FEATURE_FLAGS)[keyof typeof FEATURE_FLAGS];
-
-export type ContributeModalTimingVariant = 'control' | 'test';
 
 const values = new Map<FlagKey, boolean>();
 const variants = new Map<FlagKey, string | boolean>();
@@ -72,11 +71,11 @@ export function getFeatureFlag(flag: FlagKey): boolean {
   return bypassFlags || (values.get(flag) ?? false);
 }
 
-export function getFeatureFlagVariant(
-  flag: typeof FEATURE_FLAGS.contributeModalTiming,
-): ContributeModalTimingVariant | false {
-  ensureSubscribed();
+export function getFeatureFlagVariant(flag: FlagKey): ExperimentVariant | false {
+  const preview = previewVariant(flag);
+  if (preview) return preview;
   if (bypassFlags) return 'control';
+  ensureSubscribed();
   const value = variants.get(flag);
   return value === 'control' || value === 'test' ? value : false;
 }

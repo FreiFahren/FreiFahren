@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useGeolocation } from '@/contexts/Geolocation.context';
 import { track } from '@/lib/analytics';
+import { assignExperimentVariant } from '@/lib/experiments';
 import {
   closeLocationPrompt,
   dismissMapLocationPrompt,
@@ -30,6 +31,7 @@ export function useMapLocationSharing({
   canDisplay: boolean;
 }) {
   const { position, requestLocation, status } = useGeolocation();
+  const [useButton, setUseButton] = useState<boolean | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
   const [action, setAction] = useState<Awaited<ReturnType<typeof getLocationSharingAction>> | null>(
     null,
@@ -62,14 +64,7 @@ export function useMapLocationSharing({
   }, [enabled, hasLocation, action]);
 
   useEffect(() => {
-    if (!enabled || hasLocation || action === null) return;
-
-    if (action === 'request') {
-      void requestLocationRef.current('auto');
-      return;
-    }
-
-    if (action === 'denied') return;
+    if (!enabled || hasLocation || action !== 'prompt') return;
 
     const timer = window.setTimeout(() => {
       if (!isMapLocationPromptDismissed()) setShowPrompt(true);
@@ -77,7 +72,31 @@ export function useMapLocationSharing({
     return () => window.clearTimeout(timer);
   }, [enabled, hasLocation, action]);
 
-  const visible = showPrompt && canDisplay && !hasLocation;
+  const eligible =
+    enabled &&
+    !hasLocation &&
+    status !== 'denied' &&
+    (action === 'request' ||
+      (action === 'prompt' && canDisplay && !isMapLocationPromptDismissed()));
+
+  useEffect(() => {
+    if (!eligible || useButton !== null || status === 'loading') return;
+    // A previous fix can still trigger a fresh Safari prompt. Respect the variant on reload
+    // without enrolling returning users in the first-share conversion metric.
+    return assignExperimentVariant(
+      'map-location-button',
+      (variant) => setUseButton(variant === 'test'),
+      { recordExposure: action === 'prompt', onUnavailable: action === 'request' ? 'test' : false },
+    );
+  }, [eligible, useButton, status, action]);
+
+  useEffect(() => {
+    if (eligible && action === 'request' && useButton === false) {
+      void requestLocationRef.current('auto');
+    }
+  }, [eligible, action, useButton]);
+
+  const visible = eligible && useButton === false && showPrompt && status !== 'loading';
   useEffect(() => {
     if (!visible) {
       closeLocationPrompt('map');
@@ -106,7 +125,16 @@ export function useMapLocationSharing({
     closeLocationPrompt('map');
   };
 
-  return { visible, allow, dismiss };
+  const requestFromButton = () => {
+    void requestLocation('navigation_button');
+  };
+
+  return {
+    visible,
+    allow,
+    dismiss,
+    requestFromButton: eligible && canDisplay && useButton ? requestFromButton : undefined,
+  };
 }
 
 export function useReportLocationSharing() {
