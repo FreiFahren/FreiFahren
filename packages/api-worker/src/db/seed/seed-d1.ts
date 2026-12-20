@@ -148,6 +148,9 @@ const seedD1 = async () => {
         await assertEveryTableIsAccountedFor(d1)
         await seedBaseData(createD1Db(d1))
 
+        if (!remote && process.env.PREVIEW_DUMP !== undefined) {
+            writeFileSync(process.env.PREVIEW_DUMP, await dumpReferenceTables(d1, retiredIdsFor(city), true))
+        }
         if (target) {
             const dump = await dumpReferenceTables(d1, retiredIdsFor(city))
             const imported = importRemoteSeed(city, dump, target, force)

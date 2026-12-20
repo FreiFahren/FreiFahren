@@ -41,6 +41,7 @@ jobs:
             CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
             # Passed via env (not interpolated into a run script) to avoid shell injection.
             PR_NUMBER: ${{ github.event.pull_request.number }}
+            PREVIEW_SEED_URL: ${{ vars.PREVIEW_SEED_URL }}
             PREVIEW_CONFIG: wrangler.preview.json
             PREVIEW_URL: https://pr-${{ github.event.pull_request.number }}-api-worker.freifahren.workers.dev
             APP_URL: https://pr-${{ github.event.pull_request.number }}-frontend.freifahren.workers.dev
@@ -132,7 +133,7 @@ jobs:
               id: inputs
               if: steps.filter.outputs.api == 'true'
               run: |
-                  fingerprint=$(git ls-tree HEAD -- drizzle src/db ../cities ../report-privacy ../worker-kit package.json wrangler.jsonc ../../.github/workflows/preview.yml ../../.github/scripts/each-city.sh ../../package.json ../../bun.lock ../../bunfig.toml | sha256sum | cut -d' ' -f1)
+                  fingerprint=$(git ls-tree HEAD -- drizzle src/db src/common/logger.ts tsconfig.json ../../.github/scripts/preview-seed.sh ../contracts ../cities ../report-privacy ../worker-kit package.json wrangler.jsonc ../../.github/workflows/preview.yml ../../.github/scripts/each-city.sh ../../package.json ../../bun.lock ../../bunfig.toml | sha256sum | cut -d' ' -f1)
                   echo "prefix=d1-v1-pr-$PR_NUMBER-$fingerprint-" >> "$GITHUB_OUTPUT"
 
             - name: Restore initialized database IDs
@@ -174,7 +175,7 @@ jobs:
             # concurrency; a single flaky city should not serialize every successful build.
             - name: Seed reference data
               if: steps.filter.outputs.api == 'true' && steps.databases.outputs.reused != 'true'
-              run: ../../.github/scripts/each-city.sh 4 "$SEEDED_CITIES" --retry-on UND_ERR_SOCKET bun run seed --city {} --remote --config "$PREVIEW_CONFIG" --persist-to "$RUNNER_TEMP/seed/{}"
+              run: ../../.github/scripts/each-city.sh 4 "$SEEDED_CITIES" --retry-on UND_ERR_SOCKET ../../.github/scripts/preview-seed.sh load {}
 
             - name: Copy recent production reports
               if: steps.filter.outputs.api == 'true' && steps.databases.outputs.reused != 'true'

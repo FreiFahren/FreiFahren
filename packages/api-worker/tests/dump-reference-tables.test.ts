@@ -75,6 +75,15 @@ beforeEach(async () => {
 })
 
 describe('dumpReferenceTables', () => {
+    it('replays batched preview data twice without changing the reference network', async () => {
+        const packed = await dumpReferenceTables(d1(), undefined, true)
+        expect(packed.length).toBeLessThan(dump.length)
+        await d1().exec('DELETE FROM segments;')
+        await applyDump(packed)
+        await applyDump(packed)
+        expect(await dumpReferenceTables(d1())).toBe(dump)
+    })
+
     it('produces identical seed SQL for the same reference rows in a different storage order', async () => {
         await d1().exec('UPDATE stations SET rowid = -rowid;')
 

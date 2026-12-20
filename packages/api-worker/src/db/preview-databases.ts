@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,6 +6,8 @@ import { CITY_DATABASES } from '@freifahren/cities'
 import { experimental_readRawConfig } from 'wrangler'
 
 import { logger } from '../common/logger'
+
+import { inGroups, listDatabases, requestD1 } from './preview-d1'
 
 //   Provision:  bun run preview:databases --pr 123 --out wrangler.preview.json
 //   Destroy:    bun run preview:databases --pr 123 --destroy
@@ -36,38 +37,31 @@ const previewSuffix = (pr: string) => `-pr-${pr}`
 
 const previewDatabaseName = (dbName: string, pr: string) => `${dbName}${previewSuffix(pr)}`
 
-const listDatabases = (): D1ListEntry[] => {
-    const stdout = execFileSync('npx', ['wrangler', 'd1', 'list', '--json'], {
-        encoding: 'utf-8',
-        stdio: ['ignore', 'pipe', 'inherit'],
-        maxBuffer: 32 * 1024 * 1024,
-    })
-    // Parsed from the first bracket: wrangler may print a banner line ahead of the JSON.
-    return JSON.parse(stdout.slice(stdout.indexOf('['))) as D1ListEntry[]
-}
-
 // Matched by PR suffix rather than derived from the registry, so a database created under a name that
 // A later revision renamed or removed is still torn down. Listing first also keeps this idempotent
 // Without parsing wrangler's error output. Returns the ids removed.
-const destroy = (pr: string, inventory = listDatabases()): Set<string> => {
+const destroy = async (pr: string, inventory: D1ListEntry[]) => {
     const deleted = new Set<string>()
-    for (const { name, uuid } of inventory.filter(({ name }) => name.endsWith(previewSuffix(pr)))) {
-        logger.info({ database: name }, 'Deleting preview database...')
-        execFileSync('npx', ['wrangler', 'd1', 'delete', name, '--skip-confirmation'], { stdio: 'inherit' })
-        deleted.add(uuid)
-    }
+    await inGroups(
+        inventory.filter(({ name }) => name.startsWith('api-worker-db-') && name.endsWith(previewSuffix(pr))),
+        async ({ name, uuid }) => {
+            logger.info({ database: name }, 'Deleting preview database...')
+            await requestD1('/' + uuid, 'DELETE')
+            deleted.add(uuid)
+        }
+    )
     if (deleted.size === 0) {
         logger.info({ pr }, 'No preview databases to delete')
     }
     return deleted
 }
 
-const provision = (pr: string, out: string) => {
+const provision = async (pr: string, out: string) => {
     const wanted = Object.values(CITY_DATABASES).map(({ dbName, dbBinding }) => ({
         binding: dbBinding,
         name: previewDatabaseName(dbName, pr),
     }))
-    const inventory = listDatabases()
+    const inventory = await listDatabases()
     const receiptPath = resolve(PACKAGE_ROOT, '.preview-databases.json')
     const receipt: Record<string, string> = existsSync(receiptPath) ? JSON.parse(readFileSync(receiptPath, 'utf8')) : {}
     // CI restores only receipts for these initialization inputs, saved after the full report import.
@@ -78,12 +72,13 @@ const provision = (pr: string, out: string) => {
     let existing = inventory
     let deleted = new Set<string>()
     if (!reusable) {
-        deleted = destroy(pr, inventory)
-        for (const { name } of wanted) {
-            logger.info({ database: name }, 'Creating preview database...')
-            execFileSync('npx', ['wrangler', 'd1', 'create', name, '--jurisdiction', 'eu'], { stdio: 'inherit' })
-        }
-        existing = listDatabases()
+        deleted = await destroy(pr, inventory)
+        existing = []
+        await inGroups(wanted, async ({ name }) => {
+            const db = await requestD1<D1ListEntry>('', 'POST', { name, jurisdiction: 'eu' })
+            if (db.name !== name || !db.uuid) throw new Error(`Invalid database response for ${name}`)
+            existing.push(db)
+        })
     }
 
     const d1Databases = wanted.map(({ binding, name }) => {
@@ -127,19 +122,24 @@ const provision = (pr: string, out: string) => {
         receiptPath,
         JSON.stringify(Object.fromEntries(d1Databases.map((db) => [db.database_name, db.database_id])))
     )
+    // Never cache source IDs with the preview receipts.
+    if (process.env.RUNNER_TEMP !== undefined) {
+        const sources = Object.fromEntries(inventory.map((db) => [db.name, db.uuid]))
+        writeFileSync(resolve(process.env.RUNNER_TEMP, 'd1-sources.json'), JSON.stringify(sources))
+    }
     const outputPath = process.env.GITHUB_OUTPUT
     if (outputPath !== undefined && outputPath !== '') appendFileSync(outputPath, `reused=${reusable}\n`)
     logger.info({ out, databases: d1Databases.map(({ database_name }) => database_name) }, 'Preview config written')
 }
 
-const run = () => {
+const run = async () => {
     const pr = parseFlag('pr')
     if (pr === undefined || !/^\d+$/.test(pr)) {
         throw new Error('--pr <number> is required')
     }
 
     if (process.argv.includes('--destroy')) {
-        destroy(pr)
+        await destroy(pr, await listDatabases())
         return
     }
 
@@ -147,11 +147,11 @@ const run = () => {
     if (out === undefined) {
         throw new Error('--out <path> is required when provisioning')
     }
-    provision(pr, out)
+    await provision(pr, out)
 }
 
 try {
-    run()
+    await run()
     process.exit(0)
 } catch (error) {
     logger.error(error, 'Preview database command failed')

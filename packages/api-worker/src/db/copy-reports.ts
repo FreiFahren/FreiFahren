@@ -1,14 +1,16 @@
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { getCityDatabase } from '@freifahren/cities'
+import { CITY_DATABASES, getCityDatabase } from '@freifahren/cities'
 import { getTableName } from 'drizzle-orm'
 
 import { logger } from '../common/logger'
 
 import { parseCityDatabasesArg, parseConfigArg } from './cli-args'
+import { readRows } from './preview-d1'
+import { previewInserts } from './preview-inserts'
 import { PRIVATE_REPORT_COLUMNS, reports } from './schema/reports'
 import { replaceRetiredIds, retiredIdsFor } from './seed/retired-ids'
 import { toSqlLiteral } from './sql-literal'
@@ -57,7 +59,20 @@ const isUnprovisionedDatabaseError = (error: unknown): boolean => {
     return /Couldn't find a D1 DB named/i.test(`${stdout}\n${message}`)
 }
 
-const query = (binding: string, sql: string, configPath?: string): D1Row[] => {
+const query = async (binding: string, sql: string, configPath?: string): Promise<D1Row[]> => {
+    if (process.env.RUNNER_TEMP !== undefined && process.env.PR_NUMBER !== undefined) {
+        const file = configPath ?? join(process.env.RUNNER_TEMP, 'd1-sources.json')
+        const config = JSON.parse(readFileSync(file, 'utf8'))
+        const city = Object.values(CITY_DATABASES).find((c) => c.dbBinding === binding)!
+        if (configPath === undefined) {
+            const id = config[city.dbName]
+            return typeof id === 'string' ? readRows(id, sql) : []
+        }
+        const target = config.d1_databases.find((db: { binding: string }) => db.binding === binding)
+        if (target?.database_name !== `${city.dbName}-pr-${process.env.PR_NUMBER}`)
+            throw new Error('Incorrect preview target')
+        return readRows(target.database_id, sql)
+    }
     const configArgs = configPath !== undefined ? ['--config', configPath] : []
     const stdout = execFileSync(
         'npx',
@@ -69,37 +84,37 @@ const query = (binding: string, sql: string, configPath?: string): D1Row[] => {
     return resultSets[0]?.results ?? []
 }
 
-const columnsOf = (binding: string, configPath?: string): string[] =>
-    query(binding, `SELECT name FROM pragma_table_info('${TABLE}')`, configPath).map((row) => String(row.name))
+const columnsOf = async (binding: string, configPath?: string) =>
+    (await query(binding, `SELECT name FROM pragma_table_info('${TABLE}')`, configPath)).map((row) => String(row.name))
 
-const foreignKeysOf = (binding: string, configPath?: string): ForeignKey[] =>
-    query(binding, `SELECT * FROM pragma_foreign_key_list('${TABLE}')`, configPath).map((row) => ({
+const foreignKeysOf = async (binding: string, configPath?: string) =>
+    (await query(binding, `SELECT * FROM pragma_foreign_key_list('${TABLE}')`, configPath)).map((row) => ({
         table: String(row.table),
         from: String(row.from),
         to: String(row.to),
     }))
 
 // Keyed by `<table>.<column>` so two columns referencing the same parent are only fetched once.
-const resolvableValues = (binding: string, foreignKeys: ForeignKey[], configPath: string): Map<string, Set<string>> => {
+const resolvableValues = async (binding: string, foreignKeys: ForeignKey[], configPath: string) => {
     const byParent = new Map<string, Set<string>>()
     for (const { table, to } of foreignKeys) {
         const key = `${table}.${to}`
         if (byParent.has(key)) continue
-        const rows = query(binding, `SELECT ${quote(to)} FROM ${quote(table)}`, configPath)
+        const rows = await query(binding, `SELECT ${quote(to)} FROM ${quote(table)}`, configPath)
         byParent.set(key, new Set(rows.map((row) => String(row[to]))))
     }
     return byParent
 }
 
-const copyCity = (city: string, configPath: string, days: number): void => {
+const copyCity = async (city: string, configPath: string, days: number) => {
     const { dbBinding } = getCityDatabase(city)!
 
     // Intersected so a migration in flight — the target ahead of production — copies what both sides
     // Have instead of failing on a column only one of them knows about.
-    const targetColumns = columnsOf(dbBinding, configPath)
+    const targetColumns = await columnsOf(dbBinding, configPath)
     let sourceColumns: string[]
     try {
-        sourceColumns = columnsOf(dbBinding)
+        sourceColumns = await columnsOf(dbBinding)
     } catch (error) {
         if (isUnprovisionedDatabaseError(error)) {
             logger.info({ city, binding: dbBinding }, 'Skipping report copy — production database is not provisioned')
@@ -124,10 +139,12 @@ const copyCity = (city: string, configPath: string, days: number): void => {
     // Production may not have imported a reseed that retired ids yet, so move its reports the way
     // That import will rather than skipping them below.
     const retired = retiredIdsFor(city)
-    const sourceRows = query(
-        dbBinding,
-        `SELECT ${columns.map(quote).join(', ')} FROM ${quote(TABLE)}
+    const sourceRows = (
+        await query(
+            dbBinding,
+            `SELECT ${columns.map(quote).join(', ')} FROM ${quote(TABLE)}
          WHERE ${quote(TIME_WINDOW_COLUMN)} >= ${cutoff} ORDER BY rowid DESC LIMIT ${MAX_REPORTS}`
+        )
     ).map((row) => replaceRetiredIds(row, retired))
     if (sourceRows.length === MAX_REPORTS) {
         logger.warn(
@@ -138,8 +155,8 @@ const copyCity = (city: string, configPath: string, days: number): void => {
 
     // Read from the target because its constraints are the ones that would reject the load, and OR
     // IGNORE aborts on a foreign-key violation rather than skipping the offending row.
-    const foreignKeys = foreignKeysOf(dbBinding, configPath)
-    const resolvable = resolvableValues(dbBinding, foreignKeys, configPath)
+    const foreignKeys = await foreignKeysOf(dbBinding, configPath)
+    const resolvable = await resolvableValues(dbBinding, foreignKeys, configPath)
     const rows = sourceRows.filter((row) =>
         foreignKeys.every(({ table, from, to }) => {
             const value = row[from]
@@ -161,12 +178,8 @@ const copyCity = (city: string, configPath: string, days: number): void => {
     // Copying the source primary key keeps re-runs idempotent, and leaves AUTOINCREMENT past those ids
     // So reports created in the target afterwards cannot collide.
     const columnList = columns.map(quote).join(', ')
-    const sql = rows
-        .map((row) => {
-            const values = columns.map((column) => toSqlLiteral(row[column])).join(', ')
-            return `INSERT OR IGNORE INTO ${quote(TABLE)} (${columnList}) VALUES (${values});`
-        })
-        .join('\n')
+    const tuples = rows.map((row) => '(' + columns.map((column) => toSqlLiteral(row[column])).join(', ') + ')')
+    const sql = previewInserts(`INSERT OR IGNORE INTO ${quote(TABLE)} (${columnList}) VALUES `, tuples, ';').join('\n')
 
     const sqlPath = join(tmpdir(), `freifahren-reports-${city}.sql`)
     writeFileSync(sqlPath, `${sql}\n`)
@@ -179,7 +192,7 @@ const copyCity = (city: string, configPath: string, days: number): void => {
     )
 }
 
-const copyReports = () => {
+const copyReports = async () => {
     const configPath = parseConfigArg()
     if (configPath === undefined) {
         throw new Error(
@@ -189,12 +202,12 @@ const copyReports = () => {
 
     const days = parseDaysArg()
     for (const city of parseCityDatabasesArg()) {
-        copyCity(city, configPath, days)
+        await copyCity(city, configPath, days)
     }
 }
 
 try {
-    copyReports()
+    await copyReports()
     process.exit(0)
 } catch (error) {
     logger.error(error, 'Report copy failed')

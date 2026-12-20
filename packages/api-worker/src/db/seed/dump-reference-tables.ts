@@ -1,5 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types'
 
+import { previewInserts } from '../preview-inserts'
 import { toSqlLiteral } from '../sql-literal'
 
 import { NO_RETIRED_IDS, REPORT_ID_COLUMNS, RETIRED_ID_KINDS, type RetiredIdKind, type RetiredIds } from './retired-ids'
@@ -91,7 +92,11 @@ const pruneUnservedRows = (): string[] => [
  * column negative, let each upsert write the real value back, then drop whatever is still
  * negative. The marker is a constant so an interrupted load can simply be retried.
  */
-export const dumpReferenceTables = async (d1: D1Database, retired: RetiredIds = NO_RETIRED_IDS): Promise<string> => {
+export const dumpReferenceTables = async (
+    d1: D1Database,
+    retired: RetiredIds = NO_RETIRED_IDS,
+    batch = false
+): Promise<string> => {
     const statements: string[] = []
     const ids: Record<RetiredIdKind, Set<string>> = { stations: new Set(), lines: new Set() }
 
@@ -105,19 +110,21 @@ export const dumpReferenceTables = async (d1: D1Database, retired: RetiredIds = 
 
         if (marker !== null) statements.push(`UPDATE ${table} SET ${marker} = -1;`)
 
-        for (const row of results) {
-            const columns = Object.keys(row)
-            const values = columns.map((column) => toSqlLiteral(row[column]))
+        if (results.length > 0) {
+            const columns = Object.keys(results[0])
             const updated = columns.filter((column) => !spec.conflictTarget.includes(column))
-            // A row that is nothing but its natural key has no column left to update.
             const resolution =
                 updated.length > 0
                     ? `DO UPDATE SET ${updated.map((c) => `${quoteIdent(c)} = excluded.${quoteIdent(c)}`).join(', ')}`
                     : 'DO NOTHING'
-
+            const prefix = `INSERT INTO ${table} (${columns.map(quoteIdent).join(', ')}) VALUES `
+            const suffix = ` ON CONFLICT (${order}) ${resolution};`
+            const tuples = results.map(
+                (row) => '(' + columns.map((column) => toSqlLiteral(row[column])).join(', ') + ')'
+            )
+            // The production fingerprint includes the exact dump text.
             statements.push(
-                `INSERT INTO ${table} (${columns.map(quoteIdent).join(', ')}) VALUES (${values.join(', ')}) ` +
-                    `ON CONFLICT (${spec.conflictTarget.map(quoteIdent).join(', ')}) ${resolution};`
+                ...(batch ? previewInserts(prefix, tuples, suffix) : tuples.map((tuple) => prefix + tuple + suffix))
             )
         }
 

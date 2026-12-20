@@ -1,0 +1,55 @@
+name: Publish preview reference data
+
+on:
+    workflow_dispatch:
+    push:
+        branches: [main]
+        paths:
+            - 'packages/api-worker/src/db/**'
+            - 'packages/api-worker/drizzle/**'
+            - 'packages/api-worker/src/common/logger.ts'
+            - 'packages/api-worker/package.json'
+            - 'packages/api-worker/tsconfig.json'
+            - 'packages/api-worker/wrangler.jsonc'
+            - 'packages/cities/**'
+            - 'packages/contracts/**'
+            - 'packages/report-privacy/**'
+            - 'packages/worker-kit/**'
+            - 'package.json'
+            - 'bun.lock'
+            - 'bunfig.toml'
+            - '.github/scripts/preview-seed.sh'
+            - '.github/workflows/preview-seeds.yml'
+
+permissions:
+    contents: read
+
+jobs:
+    publish:
+        if: github.ref == 'refs/heads/main' && vars.PREVIEW_SEED_BUCKET != ''
+        environment: preview-seeds
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: packages/api-worker
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.3.10
+            - run: bun install --frozen-lockfile
+            - name: Build reference data
+              run: |
+                  cities=$(bun -e 'import { CITY_SLUGS } from "@freifahren/cities"; console.log(CITY_SLUGS.join(" "))')
+                  echo "SEED_CITIES=$cities" >> "$GITHUB_ENV"
+                  ../../.github/scripts/each-city.sh 4 "$cities" --retry-on UND_ERR_SOCKET ../../.github/scripts/preview-seed.sh build {}
+            - name: Upload reference data to R2
+              env:
+                  PREVIEW_SEED_BUCKET: ${{ vars.PREVIEW_SEED_BUCKET }}
+                  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+                  AWS_ACCESS_KEY_ID: ${{ secrets.PREVIEW_SEED_ACCESS_KEY_ID }}
+                  AWS_SECRET_ACCESS_KEY: ${{ secrets.PREVIEW_SEED_SECRET_ACCESS_KEY }}
+                  AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+              run: ../../.github/scripts/each-city.sh 4 "$SEED_CITIES" ../../.github/scripts/preview-seed.sh publish {}
