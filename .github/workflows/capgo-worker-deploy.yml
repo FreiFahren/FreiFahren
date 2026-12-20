@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
     deploy:
+        if: github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest
         # Records a GitHub deployment for this worker so it shows in the repo's Deployments tab.
         environment:

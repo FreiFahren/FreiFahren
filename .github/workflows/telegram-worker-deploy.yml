@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
     deploy:
+        if: github.ref == 'refs/heads/main'
         # One-time setup before the first deploy: set the Worker secrets
         # (`wrangler secret put MISTRAL_API_KEY` etc.) and fill TELEGRAM_REPORT_CHAT_ID in
         # wrangler.jsonc.

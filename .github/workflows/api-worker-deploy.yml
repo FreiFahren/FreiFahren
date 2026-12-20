@@ -1,23 +1,30 @@
 name: API Worker Deploy
 
 on:
+    # Bootstrap the new publisher after a switch, even when API inputs have not changed.
+    workflow_dispatch: {}
     push:
         branches: [main]
         paths:
             - 'packages/api-worker/**'
             # Bundled at runtime, so a registry-only change must redeploy this worker.
             - 'packages/cities/**'
+            - 'packages/contracts/src/transit.ts'
+            - 'packages/contracts/package.json'
             - '.github/scripts/seed-input-fingerprint.sh'
             - '.github/workflows/api-worker-deploy.yml'
 
 concurrency:
-    group: api-worker-deploy
+    # Keep the existing production queue. Off-main dispatches must not displace a pending release.
+    group: ${{ github.ref == 'refs/heads/main' && 'api-worker-deploy' || github.run_id }}
     cancel-in-progress: false
 
 jobs:
     # Migrates and reseeds in one job. A job per city spent most of its minute checking out and
     # installing, and GitHub bills every job rounded up to a full minute.
     database:
+        if: github.ref == 'refs/heads/main'
+        environment: api-worker
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -122,6 +129,12 @@ jobs:
                   workingDirectory: packages/api-worker
                   # The commit SHA becomes the Sentry release the worker reports at runtime.
                   command: deploy --var SENTRY_RELEASE:${{ github.sha }}
+
+            # Use the same URLs as the app, without cache-busting parameters. The frontend
+            # waits for this workflow to succeed before publishing the web and OTA bundles.
+            - name: Verify the deployed line data for every city
+              run: bun scripts/check-transit-lines.ts https://api.freifahren.org
+
             # Register the release in Sentry (named after the commit SHA the worker reports) so
             # issues can be resolved "in the next release". Commit association is best-effort:
             # the release is still created/finalized if set-commits can't resolve the range.

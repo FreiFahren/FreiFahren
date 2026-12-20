@@ -7,6 +7,8 @@ on:
             - 'packages/frontend-next/**'
             # Bundled into the client, so a registry-only change must redeploy.
             - 'packages/cities/**'
+            - 'packages/contracts/src/transit.ts'
+            - 'packages/contracts/package.json'
             - '.github/workflows/frontend-next-deploy.yml'
     workflow_dispatch: {}
 
@@ -17,6 +19,7 @@ concurrency:
 
 jobs:
     deploy:
+        if: github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest
         # Records a GitHub deployment for this worker so it shows in the repo's Deployments tab.
         environment:
@@ -24,6 +27,7 @@ jobs:
             url: https://app.freifahren.org
         permissions:
             contents: read
+            actions: read
         defaults:
             run:
                 working-directory: packages/frontend-next
@@ -31,6 +35,8 @@ jobs:
         steps:
             - name: Check out code
               uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
 
             - name: Set up Bun
               uses: oven-sh/setup-bun@v2
@@ -58,6 +64,39 @@ jobs:
                   SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
             # ---------------------------------------------------------------------
 
+            - name: Wait for the matching API deployment
+              timeout-minutes: 20
+              uses: actions/github-script@v7
+              with:
+                  script: |
+                      // Compare the API workflow's inputs because a push can span multiple
+                      // commits and a frontend-only push can overtake a combined release.
+                      const inputs = [
+                        'packages/api-worker',
+                        'packages/cities',
+                        'packages/contracts/src/transit.ts',
+                        'packages/contracts/package.json',
+                        '.github/scripts/seed-input-fingerprint.sh',
+                        '.github/workflows/api-worker-deploy.yml',
+                      ]
+                      while (true) {
+                        const { data } = await github.rest.actions.listWorkflowRuns({
+                          ...context.repo,
+                          workflow_id: 'api-worker-deploy.yml',
+                          branch: 'main', status: 'success', per_page: 1,
+                        })
+                        const sha = data.workflow_runs[0]?.head_sha
+                        if (sha) {
+                          const diff = await exec.exec('git', ['diff', '--quiet', sha, 'HEAD', '--', ...inputs], {
+                            ignoreReturnCode: true,
+                          })
+                          if (diff === 0) return core.info(`Matching API deployed at ${sha}`)
+                          if (diff !== 1) throw new Error(`Could not compare API inputs with ${sha}`)
+                        }
+                        core.info('Waiting for a successful deployment of the matching API')
+                        await new Promise(resolve => setTimeout(resolve, 20000))
+                      }
+
             - name: Deploy to Cloudflare Workers
               run: bunx wrangler@latest deploy
               env:
@@ -68,6 +107,7 @@ jobs:
     # the lint/format/build safety gates pass. Build is rerun with CAPACITOR=true because the
     # Capacitor bundle differs from the web bundle (service-worker gating, native flags).
     publish-ota:
+        environment: frontend
         needs: deploy
         runs-on: ubuntu-latest
         permissions:
@@ -98,7 +138,13 @@ jobs:
                   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
               run: |
                   set -euo pipefail
-                  VERSION="1.0.${{ github.run_number }}"
+                  # Use the same clock across publishers and retries. The live manifest
+                  # sets a floor even if the runner clock drifts during a cutover.
+                  bunx wrangler@latest r2 object get freifahren-ota/channels/production.json --remote --file previous.json
+                  previous=$(jq -er '.version | capture("^1[.]0[.](?<patch>[0-9]+)$").patch | tonumber' previous.json)
+                  patch=$(date +%s)
+                  if (( patch <= previous )); then patch=$((previous + 1)); fi
+                  VERSION="1.0.$patch"
 
                   # --no-code-check: the built bundle is minified, so the CLI can't find the literal
                   # notifyAppReady() call; it is wired in src/lib/native.ts. Checksum is sha256(zip).

@@ -21,7 +21,7 @@ jobs:
         # (e.g. https://basemap.freifahren.org) only after the R2 bucket's custom domain + the
         # "Respect Strong ETags" cache rule are in place. Until then this job is skipped, so merging
         # this workflow never runs against an unconfigured edge and never affects existing users.
-        if: ${{ vars.TILES_BASE_URL != '' }}
+        if: ${{ github.ref == 'refs/heads/main' && vars.TILES_BASE_URL != '' }}
         runs-on: ubuntu-latest
         # Records a GitHub deployment for the basemap so it shows in the repo's Deployments tab.
         environment:
