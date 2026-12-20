@@ -70,6 +70,17 @@ export const RETIRED_IDS: Partial<Record<CitySlug, RetiredIds>> = {
         },
         lines: { '16-a': '16', '16-b': '16' },
     },
+    // Track numbers in OSM `ref` ("3;4") were taken as a station code, which merged the 708's
+    // Uhlandstraße stop into the arena. Uhlandstraße's tram and U-Bahn stops now share one station.
+    duesseldorf: {
+        pruneUnserved: true,
+        stationsByLine: { '3;4': { '708': 'n494329141' } }, // Uhlandstraße
+        stations: {
+            '3;4': 'n254190844', // MERKUR SPIEL-ARENA/Messe Nord on U78 and U81 or when no line was recorded
+            n3790231089: 'n494329141', // Uhlandstraße
+        },
+        lines: {},
+    },
 }
 
 export const retiredIdsFor = (city: string): RetiredIds =>

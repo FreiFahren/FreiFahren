@@ -51,6 +51,9 @@ export const DUESSELDORF: CityConfig = {
         osmRouteTypeAliases: { train: 'light_rail' },
         // DB Regio NRW also runs the RE/RB lines; only its S-Bahn is seeded.
         routeRefPatterns: { light_rail: String.raw`^S\d+$` },
+        // Stop nodes carry DB codes ("KDV") and Rheinbahn codes ("Bik") in `ref`.
+        // Some carry track numbers ("3;4") instead, which must not become station ids.
+        stationCodeRefPattern: String.raw`^(?:[EK][A-Z]{1,4}|[A-Z][a-z]{2})$`,
         // Rheinbahn's Straßenbahn badge in the service information filter.
         colors: { light_rail: '#008D4F', tram: '#E40521' },
         defaultLineColor: '#000000',

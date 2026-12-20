@@ -1,4 +1,4 @@
-import { COLOGNE, LEIPZIG, isExcludedLineRef } from '@freifahren/cities'
+import { COLOGNE, DUESSELDORF, LEIPZIG, isExcludedLineRef } from '@freifahren/cities'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -119,5 +119,17 @@ describe('inheritRouteMasterTags', () => {
             members: [{ type: 'relation', ref: 1, role: '' }],
         }
         expect(inheritRouteMasterTags([child, master])[0].tags).toMatchObject({ route: 'light_rail', operator: 'AVG' })
+    })
+})
+
+describe('Düsseldorf station codes', () => {
+    const stationCode = new RegExp(DUESSELDORF.seed.stationCodeRefPattern ?? '$^')
+
+    it.each(['KDV', 'KDFFH', 'EMLR', 'Bik', 'Sts', 'Kvs'])('takes %s as a station code', (ref) => {
+        expect(stationCode.test(ref)).toBe(true)
+    })
+
+    it.each(['3;4', '1', '2;3', 'A', 'U79', 'Bilk', 'KD1'])('does not take %s as a station code', (ref) => {
+        expect(stationCode.test(ref)).toBe(false)
     })
 })
