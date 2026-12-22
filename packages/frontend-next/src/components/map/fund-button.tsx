@@ -20,7 +20,7 @@ export function FundButton() {
       aria-label={t('open')}
       className="bg-card text-foreground hover:bg-card/80 pointer-events-auto size-11 rounded-lg shadow-[0_6px_16px_rgba(0,0,0,0.28)]"
     >
-      <Link to={FundRoute.to}>
+      <Link to={FundRoute.to} preload="render">
         <HeartHandshake className="size-5" />
       </Link>
     </Button>

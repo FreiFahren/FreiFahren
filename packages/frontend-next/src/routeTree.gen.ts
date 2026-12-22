@@ -21,6 +21,7 @@ import { Route as AnnouncementsIndexRouteImport } from './routes/announcements/i
 import { Route as AnnouncementsAnnouncementIdRouteImport } from './routes/announcements/$announcementId'
 import { Route as FundIndexRouteImport } from './routes/fund/index'
 import { Route as FundFineIdRouteImport } from './routes/fund/$fineId'
+import { Route as FundJoinRouteImport } from './routes/fund/join'
 import { Route as ReportsIndexRouteImport } from './routes/reports/index'
 import { Route as ReportsLinesRouteImport } from './routes/reports/lines'
 import { Route as ReportsStationsRouteImport } from './routes/reports/stations'
@@ -91,6 +92,11 @@ const FundFineIdRoute = FundFineIdRouteImport.update({
   path: '/fund/$fineId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FundJoinRoute = FundJoinRouteImport.update({
+  id: '/fund/join',
+  path: '/fund/join',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ReportsIndexRoute = ReportsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -146,6 +152,7 @@ export interface FileRoutesByFullPath {
   '/account/membership': typeof AccountMembershipRoute
   '/announcements/$announcementId': typeof AnnouncementsAnnouncementIdRoute
   '/fund/$fineId': typeof FundFineIdRoute
+  '/fund/join': typeof FundJoinRoute
   '/reports/lines': typeof ReportsLinesRoute
   '/reports/stations': typeof ReportsStationsRoute
   '/account/': typeof AccountIndexRoute
@@ -166,6 +173,7 @@ export interface FileRoutesByTo {
   '/account/membership': typeof AccountMembershipRoute
   '/announcements/$announcementId': typeof AnnouncementsAnnouncementIdRoute
   '/fund/$fineId': typeof FundFineIdRoute
+  '/fund/join': typeof FundJoinRoute
   '/reports/lines': typeof ReportsLinesRoute
   '/reports/stations': typeof ReportsStationsRoute
   '/': typeof MapIndexRoute
@@ -190,6 +198,7 @@ export interface FileRoutesById {
   '/account/membership': typeof AccountMembershipRoute
   '/announcements/$announcementId': typeof AnnouncementsAnnouncementIdRoute
   '/fund/$fineId': typeof FundFineIdRoute
+  '/fund/join': typeof FundJoinRoute
   '/reports/lines': typeof ReportsLinesRoute
   '/reports/stations': typeof ReportsStationsRoute
   '/_map/': typeof MapIndexRoute
@@ -215,6 +224,7 @@ export interface FileRouteTypes {
     | '/account/membership'
     | '/announcements/$announcementId'
     | '/fund/$fineId'
+    | '/fund/join'
     | '/reports/lines'
     | '/reports/stations'
     | '/account/'
@@ -235,6 +245,7 @@ export interface FileRouteTypes {
     | '/account/membership'
     | '/announcements/$announcementId'
     | '/fund/$fineId'
+    | '/fund/join'
     | '/reports/lines'
     | '/reports/stations'
     | '/'
@@ -258,6 +269,7 @@ export interface FileRouteTypes {
     | '/account/membership'
     | '/announcements/$announcementId'
     | '/fund/$fineId'
+    | '/fund/join'
     | '/reports/lines'
     | '/reports/stations'
     | '/_map/'
@@ -282,6 +294,7 @@ export interface RootRouteChildren {
   AccountMembershipRoute: typeof AccountMembershipRoute
   AnnouncementsAnnouncementIdRoute: typeof AnnouncementsAnnouncementIdRoute
   FundFineIdRoute: typeof FundFineIdRoute
+  FundJoinRoute: typeof FundJoinRoute
   AccountIndexRoute: typeof AccountIndexRoute
   AnnouncementsIndexRoute: typeof AnnouncementsIndexRoute
   FundIndexRoute: typeof FundIndexRoute
@@ -371,6 +384,13 @@ declare module '@tanstack/react-router' {
       path: '/fund/$fineId'
       fullPath: '/fund/$fineId'
       preLoaderRoute: typeof FundFineIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/fund/join': {
+      id: '/fund/join'
+      path: '/fund/join'
+      fullPath: '/fund/join'
+      preLoaderRoute: typeof FundJoinRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reports/': {
@@ -485,6 +505,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccountMembershipRoute: AccountMembershipRoute,
   AnnouncementsAnnouncementIdRoute: AnnouncementsAnnouncementIdRoute,
   FundFineIdRoute: FundFineIdRoute,
+  FundJoinRoute: FundJoinRoute,
   AccountIndexRoute: AccountIndexRoute,
   AnnouncementsIndexRoute: AnnouncementsIndexRoute,
   FundIndexRoute: FundIndexRoute,

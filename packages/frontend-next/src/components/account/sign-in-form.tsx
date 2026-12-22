@@ -12,7 +12,7 @@ import { DevEmailHint, INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON } from './account
 import { NAMESPACE } from './account.i18n';
 import { type AuthError, AuthErrorMessage, CodeField } from './code-field';
 
-export function SignInForm({ onSignedIn }: { onSignedIn: () => void }) {
+export function SignInForm({ onSignedIn }: { onSignedIn: (userId: string) => void }) {
   const { t, i18n } = useTranslation(NAMESPACE);
   const [email, setEmail] = useState('');
   // The address the code went to, which later edits to the field can't change.
@@ -54,12 +54,12 @@ export function SignInForm({ onSignedIn }: { onSignedIn: () => void }) {
     event.preventDefault();
     setResent(false);
     setPending(true);
-    const { error } = await authClient.signIn.emailOtp({ email: submittedEmail, otp: code });
+    const { data, error } = await authClient.signIn.emailOtp({ email: submittedEmail, otp: code });
     setPending(false);
     setError(error);
     if (error) return;
     track('sign_in_completed', {});
-    onSignedIn();
+    onSignedIn(data.user.id);
   };
 
   const errorMessage = <AuthErrorMessage error={error} />;

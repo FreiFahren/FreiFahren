@@ -170,3 +170,9 @@
     @apply max-w-full rounded-lg;
   }
 }
+
+@font-face {
+  font-family: Folio;
+  src: url('/folio-book.ttf') format('truetype');
+  font-display: swap;
+}

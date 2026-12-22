@@ -10,7 +10,7 @@ import { SignInForm } from './sign-in-form';
 
 type SignInGateProps = {
   children: (session: AuthSession, refetch: () => void) => ReactNode;
-  signedOut?: (onSignedIn: () => void) => ReactNode;
+  signedOut?: ReactNode;
   loading?: ReactNode;
 };
 
@@ -22,7 +22,7 @@ export function SignInGate({ children, signedOut, loading }: SignInGateProps) {
     case 'signed-in':
       return children(state.session, state.refetch);
     case 'signed-out':
-      return signedOut ? signedOut(state.refetch) : <SignInForm onSignedIn={state.refetch} />;
+      return signedOut ?? <SignInForm onSignedIn={state.refetch} />;
     case 'error':
       return <SessionLoadError onRetry={state.refetch} />;
     case 'loading':

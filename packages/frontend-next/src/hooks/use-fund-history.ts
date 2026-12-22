@@ -4,6 +4,8 @@ import { fetchFund, type Fine } from '@/lib/fund-api';
 
 export type { Fine } from '@/lib/fund-api';
 
+const HISTORY_REFRESH_MS = 30_000;
+
 export const fundHistoryKey = (userId: string, sessionId: string) =>
   ['fund', userId, sessionId, 'fines'] as const;
 
@@ -15,8 +17,8 @@ export const fundHistoryQueryOptions = (userId: string, sessionId: string) =>
     // the shared IndexedDB cache so they are not retained after sign-out or browser restarts.
     meta: { persist: false },
     gcTime: 0,
-    staleTime: 0,
-    refetchInterval: 30_000,
+    staleTime: HISTORY_REFRESH_MS,
+    refetchInterval: HISTORY_REFRESH_MS,
     retry: 1,
   });
 
