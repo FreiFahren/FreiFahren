@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { track, type InstallContext } from './analytics';
+import { getConsent, subscribeConsent } from './consent';
+import { enqueuePostHog } from './posthog-client';
 import { safeLocalStorage } from './safe-storage';
 import { selectInstallGuide } from './install-guide';
 import { isTelegramInAppBrowser } from './utils';
@@ -26,7 +28,37 @@ function isStandalone() {
   );
 }
 
-if (!__CAPACITOR__ && isStandalone()) track('pwa_install_standalone_launched', {});
+const firstOpenKey = 'pwaFirstOpenedAt';
+const standaloneLaunch = !__CAPACITOR__ && isStandalone();
+if (standaloneLaunch) track('pwa_install_standalone_launched', {});
+
+// Record the first observable launch in this origin's storage. A pre-existing
+// installation can also reach this code for the first time after an update.
+function syncFirstOpen() {
+  if (getConsent() !== 'granted') {
+    safeLocalStorage.removeItem(firstOpenKey);
+    return;
+  }
+  if (!standaloneLaunch) return;
+
+  const ios =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (!ios && !/Android/.test(navigator.userAgent)) return;
+
+  // Wait for the SDK so a blocked script or an opt-out doesn't consume the marker.
+  enqueuePostHog((posthog) => {
+    if (getConsent() !== 'granted' || posthog.has_opted_out_capturing()) return;
+    if (safeLocalStorage.getItem(firstOpenKey) !== null) return;
+    if (!safeLocalStorage.setItem(firstOpenKey, new Date().toISOString())) return;
+    track('pwa_install_first_opened', { pwa_os: ios ? 'iOS' : 'Android' });
+  });
+}
+
+if (!__CAPACITOR__) {
+  syncFirstOpen();
+  subscribeConsent(syncFirstOpen);
+}
 
 if (!__CAPACITOR__ && installGuide) {
   window.addEventListener('storage', (event) => {

@@ -69,7 +69,7 @@ function notify(): void {
   for (const listener of listeners) listener();
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeConsent(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -141,14 +141,14 @@ export function getConsent(): ConsentChoice | null {
 }
 
 export function useConsent(): ConsentChoice | null {
-  return useSyncExternalStore(subscribe, () => choice);
+  return useSyncExternalStore(subscribeConsent, () => choice);
 }
 
 // Whether the first-run/expired prompt should be shown (no decision yet, or older than the window).
 export function useConsentPrompt(): boolean {
-  return useSyncExternalStore(subscribe, needsPrompt);
+  return useSyncExternalStore(subscribeConsent, needsPrompt);
 }
 
 export function useConsentReview(): boolean {
-  return useSyncExternalStore(subscribe, () => reviewOpen);
+  return useSyncExternalStore(subscribeConsent, () => reviewOpen);
 }

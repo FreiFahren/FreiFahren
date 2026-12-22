@@ -48,6 +48,7 @@ type AnalyticsEvents = {
   pwa_install_prompt_dismissed: InstallContext;
   pwa_install_prompt_failed: InstallContext;
   pwa_install_confirmed: { guide: string };
+  pwa_install_first_opened: { pwa_os: 'iOS' | 'Android' };
   pwa_install_standalone_launched: Record<string, never>;
   report_location_completed: LocationDiagnostics & { attemptId: string; durationMs: number };
   report_started: {
