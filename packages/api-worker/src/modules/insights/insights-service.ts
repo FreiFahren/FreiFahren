@@ -1,4 +1,4 @@
-import { and, asc, count, gte, inArray, sql } from 'drizzle-orm'
+import { and, count, gte, inArray, sql } from 'drizzle-orm'
 import { DateTime } from 'luxon'
 import { z } from 'zod'
 
@@ -146,8 +146,7 @@ export class InsightsService {
                 .from(reports)
                 .where(
                     and(inArray(reports.lineId, [...new Set(requests.flatMap(({ ids }) => [...ids]))]), notQuarantined)
-                )
-                .orderBy(asc(reports.timestamp)),
+                ),
             this.transitNetworkDataService.getStations(),
         ])
         let cityProfile: Promise<CityProfile> | undefined
@@ -204,34 +203,34 @@ export class InsightsService {
         loadCityProfile: () => Promise<CityProfile>
     ): Promise<LineInsights> {
         const weekday = DateTime.fromJSDate(now, { zone: this.timezone }).weekday
-        const lineProfileReports = historicalReports.filter(
-            (report) => DateTime.fromJSDate(report.timestamp, { zone: this.timezone }).weekday === weekday
-        )
-        const profileWeeks = new Set(
-            lineProfileReports.map((report) => {
-                const time = DateTime.fromJSDate(report.timestamp, { zone: this.timezone })
-                return `${time.weekYear}-${time.weekNumber}`
-            })
-        )
-        const profileUsesCityFallback =
-            lineProfileReports.length < MIN_PROFILE_REPORTS || profileWeeks.size < MIN_PROFILE_WEEKS
+        const lineHours = Array.from({ length: 24 }, (_, hour) => ({ hour, value: 0 }))
+        const profileWeeks = new Set<string>()
+        const totalsByStation = new Map<string, number>()
+        let profileCount = 0
+        let firstProfile: Date | undefined
+        let firstObserved: Date | undefined
+
+        // Track both minima here so D1 needn't sort history across line variants.
+        for (const { timestamp, stationId } of historicalReports) {
+            if (!firstObserved || timestamp < firstObserved) firstObserved = timestamp
+            totalsByStation.set(stationId, (totalsByStation.get(stationId) ?? 0) + 1)
+
+            const time = DateTime.fromJSDate(timestamp, { zone: this.timezone })
+            if (time.weekday !== weekday) continue
+            if (!firstProfile || timestamp < firstProfile) firstProfile = timestamp
+            profileCount++
+            profileWeeks.add(`${time.weekYear}-${time.weekNumber}`)
+            lineHours[time.hour]!.value += 1
+        }
+
+        const profileUsesCityFallback = profileCount < MIN_PROFILE_REPORTS || profileWeeks.size < MIN_PROFILE_WEEKS
         const cityProfile = profileUsesCityFallback ? await loadCityProfile() : undefined
         const profileRange = {
-            start: cityProfile ? (cityProfile.start ?? toIso(now)) : toIso(lineProfileReports[0]?.timestamp ?? now),
+            start: cityProfile ? (cityProfile.start ?? toIso(now)) : toIso(firstProfile ?? now),
             end: toIso(now),
         }
-        const observedRange = { start: toIso(historicalReports[0]?.timestamp ?? now), end: toIso(now) }
-        const hours = cityProfile?.hours ?? Array.from({ length: 24 }, (_, hour) => ({ hour, value: 0 }))
-        const totalsByStation = new Map<string, number>()
-        if (!cityProfile) {
-            for (const report of lineProfileReports) {
-                const time = DateTime.fromJSDate(report.timestamp, { zone: this.timezone })
-                hours[time.hour]!.value += 1
-            }
-        }
-        for (const report of historicalReports) {
-            totalsByStation.set(report.stationId, (totalsByStation.get(report.stationId) ?? 0) + 1)
-        }
+        const observedRange = { start: toIso(firstObserved ?? now), end: toIso(now) }
+        const hours = cityProfile?.hours ?? lineHours
 
         const hotspotRows = [...totalsByStation]
             .filter(([stationId]) => Object.hasOwn(stationNames, stationId))

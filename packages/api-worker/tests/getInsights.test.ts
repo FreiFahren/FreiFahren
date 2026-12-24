@@ -171,8 +171,11 @@ describe('GET /insights/lines/:lineName', () => {
     })
 
     it('combines reports from every internal variant of a public line', async () => {
-        setSystemTime(new Date('2026-07-13T09:00:00.000Z'))
+        const earliest = new Date('2026-07-12T09:00:00.000Z')
+        const now = new Date('2026-07-13T09:00:00.000Z')
+        const lastId = [...variantLineIds].sort().at(-1)
         for (const [index, variantLineId] of variantLineIds.entries()) {
+            setSystemTime(variantLineId === lastId ? earliest : now)
             expect(
                 (
                     await sendReportRequest({
@@ -184,10 +187,12 @@ describe('GET /insights/lines/:lineName', () => {
             ).toBe(200)
         }
 
+        setSystemTime(now)
         const response = await appRequestWithRedirect(`/insights/lines/${encodeURIComponent(multiVariantLineName)}`)
 
         expect(response.status).toBe(200)
         const responseBody = lineInsightsSchema.parse(await response.json())
+        expect(responseBody.hotspots.metric.range.start).toBe(earliest.toISOString())
         expect(responseBody.line).toEqual({
             name: multiVariantLineName,
             variantCount: variantLineIds.length,
@@ -266,13 +271,15 @@ describe('GET /insights/lines/:lineName', () => {
             }
         }
         await sendReportAt(new Date('2026-06-22T08:00:00.000Z'))
-        setSystemTime(new Date('2026-06-23T08:00:00.000Z'))
+        const earlierTuesday = new Date('2025-12-30T08:00:00.000Z')
+        setSystemTime(earlierTuesday)
         expect((await sendReportRequest({ stationId, lineId, source: 'web_app' })).status).toBe(200)
         setSystemTime(new Date('2026-06-29T12:00:00.000Z'))
         const response = await appRequestWithRedirect(`/insights/lines?names=${encodeURIComponent(lineName)}`)
         const [insight] = lineInsightsSchema.array().parse(await response.json())
         expect(insight.profile.source).toBe('line_reports')
         expect(insight.profile.metric.range.start).toBe(first.toISOString())
+        expect(insight.hotspots.metric.range.start).toBe(earlierTuesday.toISOString())
         expect(insight.profile.hours.reduce((sum: number, hour: { value: number }) => sum + hour.value, 0)).toBe(96)
         expect(insight.hotspots.stations).toEqual([{ stationId, name: expect.any(String), value: 97, share: 1 }])
     })
