@@ -12,10 +12,10 @@ on:
             - '.github/workflows/frontend-next-deploy.yml'
     workflow_dispatch: {}
 
-# Newest commit wins; never run two deploys at once.
+# Let the running deployment finish both phases before starting the next one.
 concurrency:
     group: deploy-frontend-next
-    cancel-in-progress: true
+    cancel-in-progress: false
 
 jobs:
     deploy:
@@ -98,7 +98,7 @@ jobs:
                       }
 
             - name: Deploy to Cloudflare Workers
-              run: bunx wrangler@latest deploy
+              run: bun scripts/deploy.ts
               env:
                   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
                   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
