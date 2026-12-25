@@ -1,3 +1,5 @@
+/// <reference lib="webworker" />
+
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
@@ -150,6 +152,35 @@ export default defineConfig({
             handler: 'NetworkFirst',
             options: {
               cacheName: 'app-shell',
+              plugins: [
+                {
+                  // A worker update retires old bundles before the corresponding route HTML expires.
+                  // On fallback only, prefer the visited page, then another bootable SPA shell.
+                  cachedResponseWillBeUsed: async ({ cachedResponse, cacheName }) => {
+                    if (!cachedResponse?.headers.get('content-type')?.includes('text/html')) {
+                      return cachedResponse;
+                    }
+                    const canBoot = async (shell: Response) => {
+                      const html = await shell.clone().text();
+                      const entry = html.match(
+                        /<script\b[^>]*\bsrc="(\/assets\/index-[^"]+\.js)"/,
+                      )?.[1];
+                      return entry && (await caches.match(entry));
+                    };
+                    if (await canBoot(cachedResponse)) return cachedResponse;
+                    const cache = await caches.open(cacheName);
+                    for (const shell of await cache.matchAll()) {
+                      if (
+                        shell.headers.get('content-type')?.includes('text/html') &&
+                        (await canBoot(shell))
+                      ) {
+                        return shell;
+                      }
+                    }
+                    return null;
+                  },
+                },
+              ],
               // Fall back to the cached shell quickly on a flaky/tunnel connection rather than hanging.
               networkTimeoutSeconds: 3,
               expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 30 },
