@@ -1,0 +1,1 @@
+Erste Android-Version, gebaut für F-Droid.

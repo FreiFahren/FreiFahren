@@ -1,9 +1,9 @@
-import { Capacitor } from '@capacitor/core';
 import { type ReactNode, useRef, useState } from 'react';
 
 import { type LocationRequestTrigger, track } from '@/lib/analytics';
 import {
   forgetLocationSuccess,
+  hasNativeGeolocation,
   rememberLocationSuccess,
   requestGeolocationPermission,
 } from '@/lib/location-prompt';
@@ -59,7 +59,7 @@ export function GeolocationProvider({ children }: { children: ReactNode }) {
 
       try {
         let fix: GeolocationFix;
-        if (Capacitor.isNativePlatform()) {
+        if (hasNativeGeolocation()) {
           if (trigger !== 'auto') {
             const permission = await requestGeolocationPermission();
             if (permission === 'denied') {
@@ -118,7 +118,7 @@ export function GeolocationProvider({ children }: { children: ReactNode }) {
     const refine = async () => {
       try {
         let fix: GeolocationFix;
-        if (Capacitor.isNativePlatform()) {
+        if (hasNativeGeolocation()) {
           const { Geolocation } = await import('@capacitor/geolocation');
           fix = await Geolocation.getCurrentPosition(options);
         } else {
