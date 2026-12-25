@@ -73,6 +73,9 @@ export default defineConfig({
     // CSS needs the same floor so nested rules/colors are lowered for older engines as well.
     target: buildTargets,
     cssTarget: buildTargets,
+    // Vite’s fetch polyfill leaves failed hints unhandled. Keep native modulepreload
+    // and let Vite fall back to script preloads for dynamic imports on older browsers.
+    modulePreload: { polyfill: false },
     sourcemap: sentryAuthToken ? 'hidden' : false,
   },
   plugins: [
