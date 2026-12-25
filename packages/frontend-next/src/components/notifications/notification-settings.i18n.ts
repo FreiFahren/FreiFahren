@@ -22,6 +22,8 @@ i18n.addResourceBundle('en', NAMESPACE, {
   testPending: 'Arrives in 3 seconds…',
   testSent: 'Test message sent.',
   testFailed: 'The test message could not be sent. Please try again.',
+  accountRestore: 'Notifications are on for your account. Tap to turn them on for this device.',
+  signInToKeep: 'Sign in to keep this setting after reinstalling.',
 });
 
 i18n.addResourceBundle('de', NAMESPACE, {
@@ -48,4 +50,7 @@ i18n.addResourceBundle('de', NAMESPACE, {
   testPending: 'Kommt in 3 Sekunden…',
   testSent: 'Testnachricht gesendet.',
   testFailed: 'Die Testnachricht konnte nicht gesendet werden. Bitte versuche es noch einmal.',
+  accountRestore:
+    'Auf deinem Konto sind Benachrichtigungen an. Tippe, um sie auf diesem Gerät einzuschalten.',
+  signInToKeep: 'Melde dich an, damit die Einstellung nach einer Neuinstallation erhalten bleibt.',
 });

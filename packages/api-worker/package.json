@@ -14,6 +14,7 @@
     "format:check": "prettier --check .",
     "vapid:generate": "bun run src/modules/notifications/generate-vapid-keys.ts",
     "db:generate": "drizzle-kit generate",
+    "db:generate:users": "drizzle-kit generate --config drizzle.users.config.ts",
     "db:migrate": "tsx src/db/migrate-d1.ts",
     "db:migrate:remote": "tsx src/db/migrate-d1.ts --remote",
     "db:studio": "drizzle-kit studio",

@@ -57,6 +57,9 @@ type AnalyticsEvents = {
   pwa_install_first_opened: { pwa_os: 'iOS' | 'Android' };
   pwa_install_standalone_launched: Record<string, never>;
   notifications_settings_viewed: { status: NotificationStatus };
+  notifications_account_restore_shown: Record<string, never>;
+  notifications_account_restore_clicked: Record<string, never>;
+  notifications_sign_in_clicked: Record<string, never>;
   notifications_enable_clicked: Record<string, never>;
   notifications_enabled: Record<string, never>;
   notifications_enable_failed: { reason: 'denied' | 'error' };

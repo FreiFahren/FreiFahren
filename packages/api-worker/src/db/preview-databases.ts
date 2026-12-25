@@ -9,6 +9,7 @@ import { logger } from '../common/logger'
 import { generateVapidKeys } from '../modules/notifications/vapid'
 
 import { inGroups, listDatabases, requestD1 } from './preview-d1'
+import { USERS_DATABASE } from './users'
 
 //   Provision:  bun run preview:databases --pr 123 --out wrangler.preview.json
 //   Destroy:    bun run preview:databases --pr 123 --destroy
@@ -58,9 +59,14 @@ const destroy = async (pr: string, inventory: D1ListEntry[]) => {
 }
 
 const provision = async (pr: string, out: string) => {
-    const wanted = Object.values(CITY_DATABASES).map(({ dbName, dbBinding }) => ({
+    const databases = [
+        ...Object.values(CITY_DATABASES).map((database) => ({ ...database, migrationsDir: 'drizzle' })),
+        USERS_DATABASE,
+    ]
+    const wanted = databases.map(({ dbName, dbBinding, migrationsDir }) => ({
         binding: dbBinding,
         name: previewDatabaseName(dbName, pr),
+        migrationsDir,
     }))
     const inventory = await listDatabases()
     const receiptPath = resolve(PACKAGE_ROOT, '.preview-databases.json')
@@ -82,7 +88,7 @@ const provision = async (pr: string, out: string) => {
         })
     }
 
-    const d1Databases = wanted.map(({ binding, name }) => {
+    const d1Databases = wanted.map(({ binding, name, migrationsDir }) => {
         const database = existing.find((candidate) => candidate.name === name)
         if (!database) {
             throw new Error(`Preview database ${name} is missing after creation`)
@@ -92,7 +98,7 @@ const provision = async (pr: string, out: string) => {
         if (deleted.has(database.uuid)) {
             throw new Error(`Preview database ${name} still resolves to deleted database ${database.uuid}`)
         }
-        return { binding, database_name: name, database_id: database.uuid, migrations_dir: 'drizzle' }
+        return { binding, database_name: name, database_id: database.uuid, migrations_dir: migrationsDir }
     })
 
     // Throwaway keys: each deploy makes new ones, and the app resubscribes when they change.

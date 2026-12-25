@@ -26,6 +26,11 @@ import {
     postPushSubscription,
     postTestNotification,
 } from './modules/notifications/notifications-routes'
+import {
+    deleteUserPreferences,
+    getUserPreferences,
+    patchUserPreferences,
+} from './modules/preferences/user-preferences-routes'
 import { TURNSTILE_TOKEN_HEADER } from './modules/report-gate'
 import { getReports, getReportsByStation, postReport } from './modules/reports/'
 import { reportsCacheMiddleware, VERSIONED_REPORTS_CACHEABLE_PATHS } from './modules/reports/reports-cache-middleware'
@@ -83,7 +88,7 @@ export const createApp = () => {
                 // Sessions are bearer tokens, not cookies, so the public `*` origin still works.
                 'Authorization',
             ],
-            allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+            allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
             exposeHeaders: ['ETag', 'Last-Modified', 'Retry-After'],
         })
     )
@@ -135,6 +140,9 @@ export const createApp = () => {
     })
     registerVersionedRoutes(app, 'notifications', 'v0', {
         v0: [getPushPublicKey, postPushSubscription, deletePushSubscription, postPushPresence, postTestNotification],
+    })
+    registerVersionedRoutes(app, 'preferences', 'v0', {
+        v0: [getUserPreferences, patchUserPreferences, deleteUserPreferences],
     })
     // Deliberately absent from the Workers Cache middlewares above — see config-routes.
     registerVersionedRoutes(app, 'config', 'v0', {

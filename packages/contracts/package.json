@@ -12,7 +12,8 @@
         "./report-gate": "./src/report-gate.ts",
         "./report-notifications": "./src/report-notifications.ts",
         "./telegram-reports": "./src/telegram-reports.ts",
-        "./transit": "./src/transit.ts"
+        "./transit": "./src/transit.ts",
+        "./user-preferences": "./src/user-preferences.ts"
     },
     "scripts": {
         "format": "prettier --write .",

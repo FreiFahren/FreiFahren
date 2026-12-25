@@ -7,6 +7,9 @@ const fetchPushPublicKey = vi.fn();
 const reportPushPresence = vi.fn();
 const requestTestNotification = vi.fn();
 const track = vi.fn();
+const fetchUserPreferences = vi.fn();
+const saveUserPreferences = vi.fn();
+let sessionToken: string | undefined;
 
 vi.mock('@/api/push-notifications', () => ({
   savePushSubscription: (...args: unknown[]) => savePushSubscription(...args),
@@ -15,6 +18,17 @@ vi.mock('@/api/push-notifications', () => ({
   reportPushPresence: (...args: unknown[]) => reportPushPresence(...args),
   requestTestNotification: (...args: unknown[]) => requestTestNotification(...args),
 }));
+
+vi.mock('@/api/user-preferences', () => ({
+  fetchUserPreferences: (...args: unknown[]) => fetchUserPreferences(...args),
+  saveUserPreferences: (...args: unknown[]) => saveUserPreferences(...args),
+}));
+
+vi.mock('@/lib/session', () => ({
+  getSessionToken: async () => sessionToken,
+}));
+
+vi.mock('@/lib/error-monitoring', () => ({ captureException: vi.fn() }));
 
 vi.mock('@/lib/analytics', () => ({
   track: (...args: unknown[]) => track(...args),
@@ -88,6 +102,9 @@ beforeEach(() => {
   vi.stubEnv('VITE_API_URL', 'http://localhost:8787');
   track.mockReset();
   deletePushSubscription.mockReset();
+  fetchUserPreferences.mockReset();
+  saveUserPreferences.mockReset();
+  sessionToken = undefined;
 });
 
 afterEach(() => {
@@ -124,6 +141,25 @@ it('turns notifications off and deletes the server row after unsubscribe succeed
   expect(push.currentNotificationStatus()).toBe('off');
   expect(deletePushSubscription).toHaveBeenCalledWith(ENDPOINT, true);
   expect(track).toHaveBeenCalledWith('notifications_disabled', {});
+});
+
+it('saves notifications that were on before signing in to the account', async () => {
+  const push = await loadEnabled();
+  await push.syncAccountNotificationPreference();
+  expect(saveUserPreferences).not.toHaveBeenCalled();
+
+  sessionToken = 'token';
+  fetchUserPreferences.mockResolvedValue({ notificationsEnabled: null });
+  await push.syncAccountNotificationPreference();
+  expect(saveUserPreferences).toHaveBeenCalledExactlyOnceWith({ notificationsEnabled: true });
+});
+
+it.each([true, false])('keeps a choice the account already has (%s)', async (enabled) => {
+  const push = await loadEnabled();
+  sessionToken = 'token';
+  fetchUserPreferences.mockResolvedValue({ notificationsEnabled: enabled });
+  await push.syncAccountNotificationPreference();
+  expect(saveUserPreferences).not.toHaveBeenCalled();
 });
 
 async function loadSupport(userAgent: string, maxTouchPoints = 0) {

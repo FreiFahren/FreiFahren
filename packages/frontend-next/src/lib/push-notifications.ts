@@ -12,8 +12,11 @@ import {
   requestTestNotification,
   savePushSubscription,
 } from '@/api/push-notifications';
+import { fetchUserPreferences, saveUserPreferences } from '@/api/user-preferences';
 import { setPersonProperties, setSuperProperties, track } from '@/lib/analytics';
+import { captureException } from '@/lib/error-monitoring';
 import { i18n } from '@/lib/i18n';
+import { getSessionToken } from '@/lib/session';
 import { isTelegramInAppBrowser } from '@/lib/utils';
 
 // 'install' is iOS, where only an app on the Home Screen may send notifications.
@@ -28,6 +31,7 @@ type State = {
   // The user or the system refuses notifications, and only the browser or system settings undo it.
   blocked: boolean;
   ready: boolean;
+  accountWantsNotifications: boolean;
 };
 
 const SERVICE_WORKER_TIMEOUT_MS = 10_000;
@@ -54,6 +58,7 @@ let state: State = {
   disableFailed: false,
   blocked: permission() === 'denied',
   ready: support !== 'supported',
+  accountWantsNotifications: false,
 };
 
 const listeners = new Set<() => void>();
@@ -169,7 +174,32 @@ async function restoreEnabled(): Promise<void> {
     if (!state.ready) setState({ enabled: false, ready: true });
   }
 }
-void restoreEnabled();
+const restoring = restoreEnabled();
+
+let loadedPreferenceToken: string | undefined;
+
+export async function syncAccountNotificationPreference(): Promise<void> {
+  const token = await getSessionToken();
+  if (token === undefined) {
+    loadedPreferenceToken = undefined;
+    if (state.accountWantsNotifications) setState({ accountWantsNotifications: false });
+    return;
+  }
+  if (loadedPreferenceToken === token) return;
+  loadedPreferenceToken = token;
+  try {
+    const { notificationsEnabled } = await fetchUserPreferences();
+    if ((await getSessionToken()) !== token) return;
+    setState({ accountWantsNotifications: notificationsEnabled === true });
+    await restoring;
+    // Turned on before signing in. A choice the account already has is left alone.
+    if (notificationsEnabled === null && state.enabled) await rememberAccountPreference(true);
+  } catch (error) {
+    if (loadedPreferenceToken === token) loadedPreferenceToken = undefined;
+    // An expired session is not an error; the sign-in flow handles it.
+    if (!(error instanceof HttpError && error.status === 401)) captureException(error);
+  }
+}
 
 const subscriptionFor = (current: Device): PushSubscriptionInput => ({
   ...current,
@@ -183,6 +213,19 @@ function enqueue<T>(work: () => Promise<T>): Promise<T> {
   const task = lastTask.then(work);
   lastTask = task.catch(() => {});
   return task;
+}
+
+// Queued with the device saves, so switching on, off and on again reaches the account in that order.
+function rememberAccountPreference(enabled: boolean): Promise<void> {
+  return enqueue(async () => {
+    if ((await getSessionToken()) === undefined) return;
+    try {
+      await saveUserPreferences({ notificationsEnabled: enabled });
+      setState({ accountWantsNotifications: enabled });
+    } catch (error) {
+      captureException(error);
+    }
+  });
 }
 
 async function register(): Promise<Device | null> {
@@ -248,6 +291,7 @@ export async function enableNotifications(): Promise<'enabled' | 'denied' | 'fai
     await registerNotifications();
     reportAppState(document.visibilityState === 'visible');
     track('notifications_enabled', {});
+    void rememberAccountPreference(true);
     return 'enabled';
   } catch {
     setState({ enabled: false, saveFailed: false });
@@ -268,6 +312,7 @@ async function disable(): Promise<'disabled' | 'failed'> {
     device = null;
     setState({ enabled: false, saveFailed: false, disableFailed: false, ready: true });
     track('notifications_disabled', {});
+    void rememberAccountPreference(false);
     if (endpoint !== undefined) deletePushSubscription(endpoint, true).catch(() => {});
     return 'disabled';
   } catch {

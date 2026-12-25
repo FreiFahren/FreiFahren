@@ -121,6 +121,24 @@ wrangler secret put VAPID_PUBLIC_KEY
 wrangler secret put VAPID_PRIVATE_KEY
 ```
 
+## User preferences
+
+What a signed-in rider chose for their account is one row in `user_preferences`, with one nullable
+column per setting; null means they never chose. It lives in its own database (`USERS_DB`, see
+`src/db/users`), as it holds in every city and the auth worker only knows who someone is. `GET`,
+`PATCH` and `DELETE /v0/preferences` require a session, and signing out leaves the row.
+
+To add a setting, add a column to `src/db/users/schema.ts`, run `bun run db:generate:users`, and add
+it to `@freifahren/contracts/user-preferences` and to `UserPreferencesService.get`. `db:migrate` covers
+this database too, and `--users` limits it to this one.
+
+For notifications the row only says whether the rider wants them. It holds no endpoint, keys or other
+device data, and nothing links a user to a push subscription. The device still has to subscribe
+itself; iOS only allows that from a tap.
+
+The auth worker has no deletion hook into this API, so the app deletes the row before the account, and
+keeps the account if that fails, so the rider can try again.
+
 The Stripe webhook signing secret remains an API Worker secret:
 
 ```sh

@@ -8,7 +8,9 @@ declare module 'cloudflare:test' {
         PUSH_TOKENS: NonNullable<import('../src/app-env').Bindings['PUSH_TOKENS']>
         // Scratch database for tests that reconcile whole tables, so they never touch the shared seed.
         DB_RECONCILE: D1Database
+        USERS_DB: D1Database
         TEST_MIGRATIONS: D1Migration[]
+        TEST_USERS_MIGRATIONS: D1Migration[]
         CORS_ORIGINS: string
         PREVIEW_WORKERS_SUBDOMAIN: string
         NODE_ENV: string

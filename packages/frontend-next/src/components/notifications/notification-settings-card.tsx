@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { useMutation } from '@tanstack/react-query';
 import { BellRing, Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -8,6 +9,7 @@ import { DetailCard } from '@/components/map/DetailCard';
 import { track } from '@/lib/analytics';
 import { currentCity } from '@/lib/city';
 import { installGuide } from '@/lib/install';
+import { shouldShowAccountRestoreHint } from '@/lib/notification-account-restore';
 import { isPreviewBuild } from '@/lib/utils';
 import {
   disableNotifications,
@@ -15,8 +17,11 @@ import {
   getPushSupport,
   currentNotificationStatus,
   sendTestNotification,
+  syncAccountNotificationPreference,
   useNotificationSettings,
 } from '@/lib/push-notifications';
+import { useAccountsEnabled, useSignedIn } from '@/lib/session';
+import { Route as AccountRoute } from '@/routes/account/index';
 import { Button } from '@freifahren/ui/button';
 import { CardContent } from '@freifahren/ui/card';
 import { Separator } from '@freifahren/ui/separator';
@@ -55,10 +60,29 @@ function TestSection() {
 
 function SupportedSettings() {
   const { t } = useTranslation(NAMESPACE);
-  const { enabled, saveFailed, disableFailed, blocked, ready } = useNotificationSettings();
+  const { enabled, saveFailed, disableFailed, blocked, ready, accountWantsNotifications } =
+    useNotificationSettings();
+  const signedIn = useSignedIn();
   // Without `always`, a tap while offline waits for the connection and is lost when the app closes.
   const enable = useMutation({ mutationFn: enableNotifications, networkMode: 'always' });
   const disable = useMutation({ mutationFn: disableNotifications, networkMode: 'always' });
+  const showRestoreHint = shouldShowAccountRestoreHint({
+    ready,
+    signedIn,
+    accountWantsNotifications,
+    deviceEnabled: enabled,
+    permissionDenied: blocked,
+  });
+
+  // Only riders who see this setting need the account preference, so it is loaded here, not at start.
+  useEffect(() => {
+    void syncAccountNotificationPreference();
+  }, [signedIn]);
+
+  useEffect(() => {
+    if (!showRestoreHint) return;
+    track('notifications_account_restore_shown', {});
+  }, [showRestoreHint]);
 
   return (
     <>
@@ -69,11 +93,14 @@ function SupportedSettings() {
             checked={enabled || enable.isPending}
             disabled={!ready || blocked || enable.isPending || disable.isPending}
             onCheckedChange={(checked) => {
-              if (checked) enable.mutate();
-              else disable.mutate();
+              if (checked) {
+                if (showRestoreHint) track('notifications_account_restore_clicked', {});
+                enable.mutate();
+              } else disable.mutate();
             }}
           />
         </label>
+        {showRestoreHint && <Hint>{t('accountRestore')}</Hint>}
         <Hint>{t('explanation', { city: currentCity.displayName })}</Hint>
         {blocked && <Hint>{t('blocked')}</Hint>}
         {enable.data === 'failed' && !enabled && <Hint>{t('enableFailed')}</Hint>}
@@ -138,6 +165,27 @@ function InstallFirst() {
   );
 }
 
+function SignInToKeepSetting() {
+  const { t } = useTranslation(NAMESPACE);
+  const accountsEnabled = useAccountsEnabled();
+  const signedIn = useSignedIn();
+  if (!accountsEnabled || signedIn) return null;
+
+  return (
+    <CardContent className="py-2">
+      <Hint>
+        <Link
+          to={AccountRoute.to}
+          className="underline-offset-4 hover:underline"
+          onClick={() => track('notifications_sign_in_clicked', {})}
+        >
+          {t('signInToKeep')}
+        </Link>
+      </Hint>
+    </CardContent>
+  );
+}
+
 export function NotificationSettingsCard({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation(NAMESPACE);
   const support = getPushSupport();
@@ -158,6 +206,7 @@ export function NotificationSettingsCard({ onClose }: { onClose: () => void }) {
           <Hint>{t('unsupported')}</Hint>
         </CardContent>
       )}
+      {support !== 'unsupported' && <SignInToKeepSetting />}
     </DetailCard>
   );
 }

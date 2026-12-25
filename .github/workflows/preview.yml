@@ -179,6 +179,10 @@ jobs:
               if: steps.filter.outputs.api == 'true' && steps.databases.outputs.reused != 'true'
               run: ../../.github/scripts/each-city.sh 6 "$DATABASE_CITIES" bun run db:migrate:remote --city {} --config "$PREVIEW_CONFIG"
 
+            - name: Apply user database migrations
+              if: steps.filter.outputs.api == 'true' && steps.databases.outputs.reused != 'true'
+              run: bun run db:migrate:remote --users --config "$PREVIEW_CONFIG"
+
             # Four concurrent city seeds are intentional: on the two-core runner this cut the cold
             # seed step from 153s to 114s. Each city has its own Miniflare database. If a socket
             # closes, retry only that city after the batch. Benchmark cold previews before changing

@@ -33,6 +33,10 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+export function useSignedIn(): boolean {
+  return useSyncExternalStore(subscribe, () => safeLocalStorage.getItem(STORAGE_KEY) !== null);
+}
+
 // Signed-in devices keep their account controls when the flag is off or PostHog doesn't load.
 export function useAccountsEnabled(): boolean {
   const flagged = useFeatureFlag(FEATURE_FLAGS.accounts);

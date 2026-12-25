@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@freifahren/ui/button';
 import { ToastPill } from '@freifahren/ui/toast-pill';
+import { deleteUserPreferences } from '@/api/user-preferences';
 import { authClient, sendSignInCode } from '@/lib/auth-client';
 import { clearSessionToken } from '@/lib/session';
 import { toast } from '@/lib/toast';
@@ -63,6 +64,17 @@ export function DeleteAccount({ email }: { email: string }) {
       setStep('signed-in');
     }
     if (!mounted.current) return;
+    // Afterwards nothing can find the preferences by the account any more, so they go first.
+    const preferencesDeleted = await deleteUserPreferences().then(
+      () => true,
+      () => false,
+    );
+    if (!mounted.current) return;
+    if (!preferencesDeleted) {
+      setPending(false);
+      setError({ status: 503 });
+      return;
+    }
     const { error } = await authClient.deleteUser();
     if (error) {
       setPending(false);

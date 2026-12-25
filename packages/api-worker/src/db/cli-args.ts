@@ -13,6 +13,12 @@ export const parseConfigArg = (argv: string[] = process.argv): string | undefine
     return path
 }
 
+// Without a filter, a command covers the city databases and the users database.
+export const parseDatabasesArg = (argv: string[] = process.argv): { cities: string[]; users: boolean } => {
+    if (argv.includes('--users')) return { cities: [], users: true }
+    return { cities: parseCityDatabasesArg(argv), users: !argv.includes('--city') }
+}
+
 // Validated against the database registry rather than the runtime city registry, so a database can
 // Be operated on before its transit configuration lands.
 export const parseCityDatabasesArg = (argv: string[] = process.argv): string[] => {

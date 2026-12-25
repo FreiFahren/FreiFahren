@@ -19,6 +19,7 @@ setSnapshotLoader(async <T>(kind: OsmSnapshotKind): Promise<T> => {
 // (stations, lines, line_stations, segments) into the shared D1 instance. Guarded so a
 // re-imported setup module doesn't re-run the expensive seed against already-seeded data.
 await applyD1Migrations(env.DB, env.TEST_MIGRATIONS)
+await applyD1Migrations(env.USERS_DB, env.TEST_USERS_MIGRATIONS)
 
 const db = createD1Db(env.DB)
 const [alreadySeeded] = await db.select({ id: stations.id }).from(stations).limit(1)

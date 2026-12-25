@@ -1,12 +1,14 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
   clearAppBadge,
   registerNotifications,
   reportAppState,
+  syncAccountNotificationPreference,
   useNotificationSettings,
 } from '@/lib/push-notifications';
+import { useSignedIn } from '@/lib/session';
 
 // Lets the server see an app that ended without saying so: it stops reporting in. Swiping the app
 // away on iOS ends it like this, and the server waits two minutes before it counts it as closed.
@@ -19,6 +21,14 @@ const HEARTBEAT_MS = 60_000;
 export function PushNotificationSync() {
   const { enabled } = useNotificationSettings();
   const { i18n } = useTranslation();
+  const signedIn = useSignedIn();
+  const wasSignedIn = useRef(signedIn);
+
+  // Signing in usually happens away from the notification settings, which otherwise do this.
+  useEffect(() => {
+    if (enabled && signedIn && !wasSignedIn.current) void syncAccountNotificationPreference();
+    wasSignedIn.current = signedIn;
+  }, [enabled, signedIn]);
 
   useEffect(() => {
     const clearWhenVisible = () => {

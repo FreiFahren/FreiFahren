@@ -20,6 +20,7 @@ export const INTERNAL_CODES = [
     'AUTH_UNAVAILABLE',
     'PUSH_UNAVAILABLE',
     'PUSH_DELIVERY_FAILED',
+    'PREFERENCES_UNAVAILABLE',
 ] as const
 
 export type InternalCode = (typeof INTERNAL_CODES)[number]

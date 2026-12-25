@@ -3,7 +3,11 @@ import { fileURLToPath } from 'node:url'
 import { defineWorkersConfig, readD1Migrations } from '@cloudflare/vitest-pool-workers/config'
 
 export default defineWorkersConfig(async () => {
-    const migrations = await readD1Migrations(fileURLToPath(new URL('drizzle', import.meta.url)))
+    const readMigrations = (dir: string) => readD1Migrations(fileURLToPath(new URL(dir, import.meta.url)))
+    const [migrations, usersMigrations] = await Promise.all([
+        readMigrations('drizzle'),
+        readMigrations('src/db/users/migrations'),
+    ])
 
     return {
         // Mirrors the Text rule in wrangler.jsonc, which the test pool doesn't read.
@@ -36,13 +40,14 @@ export default defineWorkersConfig(async () => {
                         // DB_RECONCILE is a scratch database: with isolatedStorage off, a suite that
                         // rewrites whole tables would otherwise corrupt the shared seed for every
                         // other suite.
-                        d1Databases: ['DB', 'DB_RECONCILE'],
+                        d1Databases: ['DB', 'DB_RECONCILE', 'USERS_DB'],
                         durableObjects: {
                             PUSH_DELIVERY: { className: 'PushDelivery', useSQLite: true },
                             PUSH_TOKENS: { className: 'PushTokens', useSQLite: true },
                         },
                         bindings: {
                             TEST_MIGRATIONS: migrations,
+                            TEST_USERS_MIGRATIONS: usersMigrations,
                             CORS_ORIGINS:
                                 'http://localhost,http://localhost:1871,http://127.0.0.1:1871,capacitor://localhost',
                             PREVIEW_WORKERS_SUBDOMAIN: 'freifahren',

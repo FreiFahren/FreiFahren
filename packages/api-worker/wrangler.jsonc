@@ -143,6 +143,13 @@
             "database_id": "fd483cae-f26c-4d52-8f1f-65b5f14fa7e4",
             "migrations_dir": "drizzle",
         },
+        // Account data, which belongs to no city, see src/db/users.
+        {
+            "binding": "USERS_DB",
+            "database_name": "api-worker-db-users-eu",
+            "database_id": "f478f13e-ea9b-4bc8-aa3e-c847ab975a2c",
+            "migrations_dir": "src/db/users/migrations",
+        },
     ],
     "vars": {
         "NODE_ENV": "production",
