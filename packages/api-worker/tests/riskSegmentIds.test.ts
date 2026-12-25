@@ -1,9 +1,10 @@
 import { and, eq } from 'drizzle-orm'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createApp } from '../src'
 import { segmentId } from '../src/db/seed/segments'
-
+import * as riskModel from '../src/modules/risk/risk-model'
+import { TransitNetworkDataService } from '../src/modules/transit/transit-network-data-service'
 import { db, lineStations, lines, segments } from './test-db'
 import { appRequestWithRedirect, sendReportRequest } from './test-utils'
 
@@ -27,7 +28,7 @@ const getJson = async <T>(path: string): Promise<T> => {
 // the two ever disagree, risk colours land on the wrong lines — silently, because an unmatched id
 // just renders as no risk.
 describe('risk keys and segment ids', () => {
-    it('only reports risk for segments the map can draw', async () => {
+    it('scores the same ordered segments as the map without loading geometry', async ({ onTestFinished }) => {
         const [line] = await db.select({ id: lines.id }).from(lines).limit(1)
         const [station] = await db
             .select({ stationId: lineStations.stationId })
@@ -36,10 +37,24 @@ describe('risk keys and segment ids', () => {
             .limit(1)
         await sendReportRequest({ stationId: station.stationId, lineId: line.id, source: 'web_app' }, app)
 
-        const [risk, collection] = await Promise.all([
-            getJson<RiskResponse>('/risk'),
-            getJson<SegmentsResponse>('/transit/segments'),
-        ])
+        const collection = await getJson<SegmentsResponse>('/transit/segments')
+        const predict = vi.spyOn(riskModel, 'predictSegmentRisk')
+        const geometry = vi.spyOn(TransitNetworkDataService.prototype, 'getSegments')
+        onTestFinished(() => {
+            predict.mockRestore()
+            geometry.mockRestore()
+        })
+
+        const risk = await getJson<RiskResponse>('/risk')
+        expect(geometry).not.toHaveBeenCalled()
+        expect(predict.mock.calls[0][0]).toEqual(
+            collection.features.map(({ properties }) => ({
+                sid: String(properties.id),
+                lineId: properties.line,
+                fromStationId: properties.from,
+                toStationId: properties.to,
+            }))
+        )
 
         const drawable = new Set(collection.features.map((feature) => String(feature.properties.id)))
         expect(Object.keys(risk.segments_risk).length).toBeGreaterThan(0)

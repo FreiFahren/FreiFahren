@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { cachedReference, REFERENCE_CACHE_CONTROL, referenceCacheKey } from '../src/modules/transit/reference-cache'
 import { transitCacheTag } from '../src/modules/transit/transit-cache-middleware'
+import { TransitNetworkDataService } from '../src/modules/transit/transit-network-data-service'
+import { db } from './test-db'
 
 // The Workers pool provides a real caches.default (the DOM CacheStorage type lacks it).
 const cache = (
@@ -39,6 +41,31 @@ const withCtx = async <T>(run: (ctx: ExecutionContext) => Promise<T>): Promise<T
 }
 
 describe('cachedReference (real Cache API)', () => {
+    it('caches only ordered links for risk without replacing map geometry', async () => {
+        const version = 'spec-segment-links'
+        const linksKey = internalKey('berlin', 'segment-links', version)
+        internalKey('berlin', 'segments', version)
+        const transit = (ctx: ExecutionContext) =>
+            new TransitNetworkDataService(db, 'berlin', { version, waitUntil: (promise) => ctx.waitUntil(promise) })
+
+        const cold = await withCtx((ctx) => transit(ctx).getSegmentLinks())
+        const entry = await cache.match(linksKey)
+        expect(entry?.headers.get('Cache-Tag')).toBe(transitCacheTag('berlin'))
+        expect(await entry?.json()).toEqual(cold)
+
+        const map = await withCtx((ctx) => transit(ctx).getSegments())
+        expect(map.features[0].geometry.coordinates.length).toBeGreaterThan(0)
+        expect(cold).toEqual(map.features.map(({ properties: { id, line, from, to } }) => ({ id, line, from, to })))
+
+        const select = vi.spyOn(db, 'select')
+        try {
+            expect(await withCtx((ctx) => transit(ctx).getSegmentLinks())).toEqual(cold)
+            expect(select).not.toHaveBeenCalled()
+        } finally {
+            select.mockRestore()
+        }
+    })
+
     it('reuses data within a deployment without reading another deployment or city', async () => {
         const key = 'spec-versioned'
         const load = (city: string, version: string, value: number) => {

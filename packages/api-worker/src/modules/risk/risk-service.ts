@@ -40,8 +40,8 @@ export class RiskService {
             currentTime: now,
             viewer,
         })
-        const [segmentCollection, liveReports, stations, lines, predictions] = await Promise.all([
-            this.transitNetworkDataService.getSegments(),
+        const [segmentLinks, liveReports, stations, lines, predictions] = await Promise.all([
+            this.transitNetworkDataService.getSegmentLinks(),
             liveReportsRequest,
             this.transitNetworkDataService.getStations(),
             this.transitNetworkDataService.getLines(),
@@ -58,11 +58,11 @@ export class RiskService {
 
         const circularLineIds = new Set(lines.filter((line) => line.isCircular).map((line) => line.id))
 
-        const segments: RiskModelSegment[] = segmentCollection.features.map((feature) => ({
-            sid: String(feature.properties.id),
-            lineId: feature.properties.line,
-            fromStationId: feature.properties.from,
-            toStationId: feature.properties.to,
+        const segments: RiskModelSegment[] = segmentLinks.map((link) => ({
+            sid: String(link.id),
+            lineId: link.line,
+            fromStationId: link.from,
+            toStationId: link.to,
         }))
 
         const reports: RiskModelReport[] = liveReports.flatMap((r) => {

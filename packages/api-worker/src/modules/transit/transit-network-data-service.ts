@@ -18,6 +18,13 @@ type GraphInputs = {
     lineStations: (typeof lineStations.$inferSelect)[]
 }
 
+const segmentLinkColumns = {
+    id: segments.id,
+    line: segments.lineId,
+    from: segments.fromStationId,
+    to: segments.toStationId,
+}
+
 export class TransitNetworkDataService {
     constructor(
         private db: DbConnection,
@@ -39,6 +46,17 @@ export class TransitNetworkDataService {
 
     async getSegments(): Promise<SegmentsFeatureCollection> {
         return cachedReference(this.citySlug, 'segments', () => this.loadSegments(), this.cacheCtx)
+    }
+
+    // Risk needs only the ordered connections, even when the map geometry is already cached.
+    async getSegmentLinks() {
+        return cachedReference(
+            this.citySlug,
+            'segment-links',
+            async () =>
+                this.db.select(segmentLinkColumns).from(segments).orderBy(asc(segments.lineId), asc(segments.position)),
+            this.cacheCtx
+        )
     }
 
     private async loadStations(): Promise<Stations> {
@@ -116,10 +134,7 @@ export class TransitNetworkDataService {
     private async loadSegments(): Promise<SegmentsFeatureCollection> {
         const rows = await this.db
             .select({
-                id: segments.id,
-                line: segments.lineId,
-                from: segments.fromStationId,
-                to: segments.toStationId,
+                ...segmentLinkColumns,
                 color: segments.color,
                 coordinates: segments.coordinates,
             })
