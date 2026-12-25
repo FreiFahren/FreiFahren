@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-// The telegram-worker's TelegramNotificationsEntrypoint, told by report-gate about every report it
-// accepts so the city's Telegram group hears about it.
+// report-gate tells the API about every report it accepts. The API's ReportNotificationsEntrypoint
+// applies channelsFor and passes the report on, for now to the city's Telegram group.
 
 export const acceptedReportNotificationSchema = z
     .object({
@@ -24,3 +24,7 @@ export type AcceptedReportNotification = z.infer<typeof acceptedReportNotificati
 export type ReportNotifications = {
     reportAccepted(input: AcceptedReportNotification): Promise<void>
 }
+
+export const channelsFor = (report: AcceptedReportNotification['report']): { telegram: boolean } => ({
+    telegram: report.source !== 'telegram',
+})

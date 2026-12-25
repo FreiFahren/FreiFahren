@@ -168,6 +168,7 @@
       "dependencies": {
         "@freifahren/cities": "workspace:*",
         "@freifahren/contracts": "workspace:*",
+        "@freifahren/worker-kit": "workspace:*",
         "@sentry/cloudflare": "^10.62.0",
         "zod": "^3.25.0",
       },
@@ -221,7 +222,11 @@
     "packages/worker-kit": {
       "name": "@freifahren/worker-kit",
       "version": "0.0.0",
+      "dependencies": {
+        "@freifahren/contracts": "workspace:*",
+      },
       "devDependencies": {
+        "@cloudflare/workers-types": "^4.20260625.1",
         "prettier": "^3.6.2",
         "typescript": "~6.0.2",
         "vitest": "~3.2.0",

@@ -2,6 +2,7 @@ import type { D1Database, WorkerVersionMetadata } from '@cloudflare/workers-type
 import { CITY_SLUGS, type CityConfig, DEFAULT_CITY_SLUG, getCity } from '@freifahren/cities'
 import type { SessionsService } from '@freifahren/contracts/auth'
 import type { PublicReportGate, TrustedReportGate } from '@freifahren/contracts/report-gate'
+import type { ReportNotifications } from '@freifahren/contracts/report-notifications'
 import { Context, Hono } from 'hono'
 
 import { AppError } from './common/errors'
@@ -41,6 +42,7 @@ export type Bindings = {
     TRUSTED_REPORT_GATE?: TrustedReportGate
     REPORT_GATE?: PublicReportGate
     REPORT_GATE_MODE?: 'preview-open'
+    TELEGRAM_NOTIFICATIONS?: ReportNotifications
     // The private auth-worker. Without it (e.g. locally without its `wrangler dev`), signed-in routes answer 503.
     AUTH?: SessionsService
     CORS_ORIGINS?: string

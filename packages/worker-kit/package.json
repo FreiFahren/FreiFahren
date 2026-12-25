@@ -5,7 +5,8 @@
     "description": "Plumbing the FreiFahren Workers share.",
     "type": "module",
     "exports": {
-        "./logger": "./src/logger.ts"
+        "./logger": "./src/logger.ts",
+        "./report-delivery": "./src/report-delivery.ts"
     },
     "scripts": {
         "format": "prettier --write .",
@@ -13,7 +14,11 @@
         "typecheck": "tsc --noEmit",
         "test": "vitest run"
     },
+    "dependencies": {
+        "@freifahren/contracts": "workspace:*"
+    },
     "devDependencies": {
+        "@cloudflare/workers-types": "^4.20260625.1",
         "prettier": "^3.6.2",
         "typescript": "~6.0.2",
         "vitest": "~3.2.0"

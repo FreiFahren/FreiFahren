@@ -47,6 +47,11 @@
             "service": "auth-worker",
             "entrypoint": "SessionsEntrypoint",
         },
+        {
+            "binding": "TELEGRAM_NOTIFICATIONS",
+            "service": "telegram-worker",
+            "entrypoint": "TelegramNotificationsEntrypoint",
+        },
     ],
     "d1_databases": [
         {

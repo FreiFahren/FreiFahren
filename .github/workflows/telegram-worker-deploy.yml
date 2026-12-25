@@ -5,8 +5,10 @@ on:
         branches: [main]
         paths:
             - 'packages/telegram-worker/**'
-            # Bundled at runtime, so a registry-only change must redeploy this worker.
+            # Bundled at runtime, so a change there alone must redeploy this worker.
             - 'packages/cities/**'
+            - 'packages/contracts/**'
+            - 'packages/worker-kit/**'
             - '.github/workflows/telegram-worker-deploy.yml'
     workflow_dispatch: {}
 

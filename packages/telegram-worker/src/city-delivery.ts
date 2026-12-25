@@ -1,36 +1,40 @@
-import { DurableObject } from 'cloudflare:workers'
-import {
-    type AcceptedReportNotification,
-    acceptedReportNotificationSchema,
-} from '@freifahren/contracts/report-notifications'
+import { type AcceptedReportNotification, channelsFor } from '@freifahren/contracts/report-notifications'
+import { ReportDelivery } from '@freifahren/worker-kit/report-delivery'
 import { DELIVERY_POLICY as policy } from './delivery-policy'
-import { DeliveryStore, type DeliveryState } from './delivery-store'
 import { deliveryEnabled, notificationCity, renderDelivery } from './forwarding'
 import { sendTelegramMessage, TelegramDeliveryError } from './telegram-client'
 import { reportError } from './observability'
 
-export class CityDelivery extends DurableObject<Cloudflare.Env & { TELEGRAM_BOT_TOKEN?: string }> {
-    private store = new DeliveryStore(this.ctx.storage.sql)
+export interface DeliveryState {
+    city: string
+    credits: number
+    lastRefillAt: number
+    retryAfterUntil: number
+    batch: {
+        mode: 'individual' | 'digest'
+        due: number
+        expires: number
+        attempts: number
+        text?: string
+    } | null
+}
 
-    async accept(input: AcceptedReportNotification): Promise<void> {
-        const { city, report } = acceptedReportNotificationSchema.parse(input)
-        const config = notificationCity(city)
-        if (report.source === 'telegram' || !deliveryEnabled(config, this.env)) return
+type DeliveryEnv = Cloudflare.Env & { TELEGRAM_BOT_TOKEN?: string }
+
+// The Telegram channel: one group per city, so the limits apply to the city as a whole.
+export class CityDelivery extends ReportDelivery<DeliveryEnv, DeliveryState> {
+    constructor(ctx: DurableObjectState, env: DeliveryEnv) {
+        super(ctx, env, policy)
+    }
+
+    protected accepts({ city, report }: AcceptedReportNotification): boolean {
+        if (!channelsFor(report).telegram || !deliveryEnabled(notificationCity(city), this.env)) return false
         if (!this.env.TELEGRAM_BOT_TOKEN) throw new Error('Telegram bot token is not configured')
-        const now = Date.now()
-        if (Date.parse(report.timestamp) <= now - policy.maxReportAgeMs) return
-        const state = this.store.state() ?? {
-            city,
-            credits: policy.messageCapacity,
-            lastRefillAt: now,
-            retryAfterUntil: 0,
-            batch: null,
-        }
-        if (state.city !== city) throw new Error('City does not match delivery coordinator')
-        this.store.prune(now)
-        this.store.add(report, now)
-        this.store.save(state)
-        await this.schedule()
+        return true
+    }
+
+    protected initialState(city: string, now: number): DeliveryState {
+        return { city, credits: policy.messageCapacity, lastRefillAt: now, retryAfterUntil: 0, batch: null }
     }
 
     private refill(state: DeliveryState, now: number): void {
@@ -45,24 +49,14 @@ export class CityDelivery extends DurableObject<Cloudflare.Env & { TELEGRAM_BOT_
         return Math.max(state.retryAfterUntil, state.credits > 0 ? now : state.lastRefillAt + policy.creditRefillMs)
     }
 
-    private async schedule(): Promise<void> {
-        const state = this.store.state()
-        if (!state) return
-        const now = Date.now()
-        const due =
-            (state.batch ? Math.min(Math.max(state.batch.due, this.sendDue(state, now)), state.batch.expires) : null) ??
-            (this.store.pending() ? Math.max(now, this.sendDue(state, now)) : this.store.cleanupDue())
-        if (due === null) await this.ctx.storage.deleteAlarm()
-        else await this.ctx.storage.setAlarm(Math.max(now + 1, due))
+    protected nextDelivery(state: DeliveryState, now: number): number | null {
+        if (state.batch) return Math.min(Math.max(state.batch.due, this.sendDue(state, now)), state.batch.expires)
+        return this.store.pending() ? Math.max(now, this.sendDue(state, now)) : null
     }
 
-    async alarm(): Promise<void> {
-        const now = Date.now()
-        this.store.prune(now)
-        const state = this.store.state()
-        if (!state) return
+    protected async deliver(state: DeliveryState, now: number): Promise<void> {
         if (!deliveryEnabled(notificationCity(state.city), this.env)) {
-            await this.clearDelivery()
+            await this.stop()
             return
         }
 
@@ -74,12 +68,6 @@ export class CityDelivery extends DurableObject<Cloudflare.Env & { TELEGRAM_BOT_
                 this.handleDeliveryFailure(error)
             }
         }
-        await this.schedule()
-    }
-
-    private async clearDelivery(): Promise<void> {
-        this.store.clear()
-        await this.ctx.storage.deleteAlarm()
     }
 
     private prepareBatch(state: DeliveryState, now: number): void {

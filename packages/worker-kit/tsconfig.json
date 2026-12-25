@@ -3,6 +3,7 @@
         "target": "esnext",
         "module": "esnext",
         "moduleResolution": "bundler",
+        "types": ["@cloudflare/workers-types"],
         "strict": true,
         "declaration": true,
         "noEmit": true,

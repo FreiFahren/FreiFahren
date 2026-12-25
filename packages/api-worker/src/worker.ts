@@ -5,6 +5,7 @@ import { Bindings, setErrorReporter, setScopeTagger } from './app-env'
 import { setSentryLogSink } from '@freifahren/worker-kit/logger'
 import { normalizeTransactionName } from './common/normalize-transaction-name'
 import { clearExpiredReportMetadataForAllCities } from './modules/reports/report-metadata-retention'
+import { ReportNotificationsEntrypoint as ReportNotifications } from './modules/notifications/report-notifications-entrypoint'
 import { TelegramReportsEntrypoint } from './modules/reports/telegram-reports-entrypoint'
 
 import { app } from './index'
@@ -58,13 +59,14 @@ export default withSentry(
     } satisfies ExportedHandler<Bindings>
 )
 
-export const TrustedTelegramReportsEntrypoint = withSentry(
-    (env: Bindings) => ({
-        dsn: process.env.NODE_ENV === 'production' ? env.SENTRY_DSN : '',
-        release: env.SENTRY_RELEASE,
-        environment: env.NODE_ENV,
-        enableLogs: true,
-        tracesSampleRate: 1.0,
-    }),
-    TelegramReportsEntrypoint
-)
+const entrypointSentryOptions = (env: Bindings) => ({
+    dsn: process.env.NODE_ENV === 'production' ? env.SENTRY_DSN : '',
+    release: env.SENTRY_RELEASE,
+    environment: env.NODE_ENV,
+    enableLogs: true,
+    tracesSampleRate: 1.0,
+})
+
+export const TrustedTelegramReportsEntrypoint = withSentry(entrypointSentryOptions, TelegramReportsEntrypoint)
+
+export const ReportNotificationsEntrypoint = withSentry(entrypointSentryOptions, ReportNotifications)
