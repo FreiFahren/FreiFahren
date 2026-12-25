@@ -17,6 +17,7 @@ import { initPreloadRecovery, PRELOAD_RELOAD_MARK } from './lib/preload-recovery
 import { isTelegramInAppBrowser } from './lib/utils';
 import './lib/i18n';
 import './lib/install';
+import './lib/notification-prompt';
 import { routeTree } from './routeTree.gen';
 import './index.css';
 

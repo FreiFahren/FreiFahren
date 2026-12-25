@@ -65,6 +65,9 @@ type AnalyticsEvents = {
   notifications_permission_revoked: Record<string, never>;
   notifications_test_sent: { ok: boolean };
   notifications_install_clicked: { guide: string };
+  notifications_prompt_shown: Record<string, never>;
+  notifications_prompt_clicked: Record<string, never>;
+  notifications_prompt_dismissed: Record<string, never>;
   notification_opened: { kind: 'report' | 'test'; app_running: boolean };
   report_location_completed: LocationDiagnostics & { attemptId: string; durationMs: number };
   report_started: {

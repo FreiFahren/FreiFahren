@@ -6,10 +6,12 @@ import { queryClient } from '@/api/queryClient';
 import { DAY_MS, HOUR_MS, reportsQueryOptions, useReports } from '@/api/reports';
 import { linesQueryOptions, stationsQueryOptions } from '@/api/transit';
 import { FeedbackButton } from '@/components/feedback/FeedbackButton';
+import { NotificationPrompt } from '@/components/notifications/notification-prompt';
 import { ReportsTabBar } from '@/components/reports/ReportsTabBar';
 import { NAMESPACE } from '@/components/reports/Reports.i18n';
 import { FullScreenPage } from '@/components/templates/full-screen-page';
 import { PageHeader } from '@/components/templates/PageHeader';
+import { Toaster } from '@/components/toaster';
 import { track } from '@/lib/analytics';
 
 export const Route = createFileRoute('/reports')({
@@ -57,6 +59,8 @@ function ReportsOverviewLayout() {
           />
         }
       />
+      <Toaster className="top-safe-18 pointer-events-none absolute inset-x-4 z-10" />
+      <NotificationPrompt reports={reports} />
       <div className="flex items-baseline gap-2 px-4 pt-2 pb-4">
         <span className="font-heading text-3xl font-semibold">{reports?.length ?? 0}</span>
         <span className="text-muted-foreground text-sm">{t('summaryCount')}</span>

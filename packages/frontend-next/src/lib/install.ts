@@ -22,7 +22,7 @@ function notify() {
   listeners.forEach((listener) => listener());
 }
 
-function isStandalone() {
+export function isStandalone() {
   return (
     standalone.matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
   );
