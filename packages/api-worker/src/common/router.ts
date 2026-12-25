@@ -2,7 +2,7 @@ import { zValidator } from '@hono/zod-validator'
 import { Context, Handler, Hono, Env } from 'hono'
 import { z } from 'zod'
 
-type HttpMethod = 'get' | 'post' | 'put'
+type HttpMethod = 'get' | 'post' | 'put' | 'delete'
 type RouteSchemas = {
     json?: z.ZodTypeAny
     param?: z.ZodTypeAny

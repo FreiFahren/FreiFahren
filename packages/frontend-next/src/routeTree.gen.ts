@@ -30,6 +30,7 @@ import { Route as MapLineIndexRouteImport } from './routes/_map/line/index'
 import { Route as MapLineLineNameRouteImport } from './routes/_map/line/$lineName'
 import { Route as MapReportsStationIdRouteImport } from './routes/_map/reports/$stationId'
 import { Route as MapSettingsIndexRouteImport } from './routes/_map/settings/index'
+import { Route as MapSettingsNotificationsRouteImport } from './routes/_map/settings/notifications'
 import { Route as MapStationStationIdRouteImport } from './routes/_map/station/$stationId'
 
 const MapRoute = MapRouteImport.update({
@@ -137,6 +138,12 @@ const MapSettingsIndexRoute = MapSettingsIndexRouteImport.update({
   path: '/settings/',
   getParentRoute: () => MapRoute,
 } as any)
+const MapSettingsNotificationsRoute =
+  MapSettingsNotificationsRouteImport.update({
+    id: '/settings/notifications',
+    path: '/settings/notifications',
+    getParentRoute: () => MapRoute,
+  } as any)
 const MapStationStationIdRoute = MapStationStationIdRouteImport.update({
   id: '/station/$stationId',
   path: '/station/$stationId',
@@ -162,6 +169,7 @@ export interface FileRoutesByFullPath {
   '/debug/report-decay': typeof MapDebugReportDecayRoute
   '/line/$lineName': typeof MapLineLineNameRoute
   '/reports/$stationId': typeof MapReportsStationIdRoute
+  '/settings/notifications': typeof MapSettingsNotificationsRoute
   '/station/$stationId': typeof MapStationStationIdRoute
   '/line/': typeof MapLineIndexRoute
   '/settings/': typeof MapSettingsIndexRoute
@@ -184,6 +192,7 @@ export interface FileRoutesByTo {
   '/debug/report-decay': typeof MapDebugReportDecayRoute
   '/line/$lineName': typeof MapLineLineNameRoute
   '/reports/$stationId': typeof MapReportsStationIdRoute
+  '/settings/notifications': typeof MapSettingsNotificationsRoute
   '/station/$stationId': typeof MapStationStationIdRoute
   '/line': typeof MapLineIndexRoute
   '/settings': typeof MapSettingsIndexRoute
@@ -209,6 +218,7 @@ export interface FileRoutesById {
   '/_map/debug/report-decay': typeof MapDebugReportDecayRoute
   '/_map/line/$lineName': typeof MapLineLineNameRoute
   '/_map/reports/$stationId': typeof MapReportsStationIdRoute
+  '/_map/settings/notifications': typeof MapSettingsNotificationsRoute
   '/_map/station/$stationId': typeof MapStationStationIdRoute
   '/_map/line/': typeof MapLineIndexRoute
   '/_map/settings/': typeof MapSettingsIndexRoute
@@ -234,6 +244,7 @@ export interface FileRouteTypes {
     | '/debug/report-decay'
     | '/line/$lineName'
     | '/reports/$stationId'
+    | '/settings/notifications'
     | '/station/$stationId'
     | '/line/'
     | '/settings/'
@@ -256,6 +267,7 @@ export interface FileRouteTypes {
     | '/debug/report-decay'
     | '/line/$lineName'
     | '/reports/$stationId'
+    | '/settings/notifications'
     | '/station/$stationId'
     | '/line'
     | '/settings'
@@ -280,6 +292,7 @@ export interface FileRouteTypes {
     | '/_map/debug/report-decay'
     | '/_map/line/$lineName'
     | '/_map/reports/$stationId'
+    | '/_map/settings/notifications'
     | '/_map/station/$stationId'
     | '/_map/line/'
     | '/_map/settings/'
@@ -449,6 +462,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MapSettingsIndexRouteImport
       parentRoute: typeof MapRoute
     }
+    '/_map/settings/notifications': {
+      id: '/_map/settings/notifications'
+      path: '/settings/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof MapSettingsNotificationsRouteImport
+      parentRoute: typeof MapRoute
+    }
     '/_map/station/$stationId': {
       id: '/_map/station/$stationId'
       path: '/station/$stationId'
@@ -464,6 +484,7 @@ interface MapRouteChildren {
   MapDebugReportDecayRoute: typeof MapDebugReportDecayRoute
   MapLineLineNameRoute: typeof MapLineLineNameRoute
   MapReportsStationIdRoute: typeof MapReportsStationIdRoute
+  MapSettingsNotificationsRoute: typeof MapSettingsNotificationsRoute
   MapStationStationIdRoute: typeof MapStationStationIdRoute
   MapLineIndexRoute: typeof MapLineIndexRoute
   MapSettingsIndexRoute: typeof MapSettingsIndexRoute
@@ -474,6 +495,7 @@ const MapRouteChildren: MapRouteChildren = {
   MapDebugReportDecayRoute: MapDebugReportDecayRoute,
   MapLineLineNameRoute: MapLineLineNameRoute,
   MapReportsStationIdRoute: MapReportsStationIdRoute,
+  MapSettingsNotificationsRoute: MapSettingsNotificationsRoute,
   MapStationStationIdRoute: MapStationStationIdRoute,
   MapLineIndexRoute: MapLineIndexRoute,
   MapSettingsIndexRoute: MapSettingsIndexRoute,

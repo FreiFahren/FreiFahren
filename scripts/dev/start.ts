@@ -50,7 +50,7 @@ export async function dev(privateServices?: PrivateServices) {
         },
     }
 
-    env(privateServices?.workers)
+    await env(privateServices?.workers)
     if (!privateServices) {
         console.warn(
             'Running without the private services: sign-in and the Fund are hidden, and reports are accepted unscored'

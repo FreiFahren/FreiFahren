@@ -44,4 +44,4 @@ type Stations = Record<StationId, Station>
 
 type Lines = Line[]
 
-export type { Line, Lines, Stations, SegmentsFeatureCollection, SegmentFeature, StationId, LineId }
+export type { Line, Lines, Station, Stations, SegmentsFeatureCollection, SegmentFeature, StationId, LineId }

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 // report-gate tells the API about every report it accepts. The API's ReportNotificationsEntrypoint
-// applies channelsFor and passes the report on, for now to the city's Telegram group.
+// applies channelsFor and fans out to the city's Telegram group and the app's push subscribers.
 
 export const acceptedReportNotificationSchema = z
     .object({
@@ -25,6 +25,7 @@ export type ReportNotifications = {
     reportAccepted(input: AcceptedReportNotification): Promise<void>
 }
 
-export const channelsFor = (report: AcceptedReportNotification['report']): { telegram: boolean } => ({
+export const channelsFor = (report: AcceptedReportNotification['report']): { telegram: boolean; push: boolean } => ({
     telegram: report.source !== 'telegram',
+    push: true,
 })

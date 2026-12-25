@@ -54,6 +54,10 @@ export class ReportStore<State extends { city: string }> {
         return this.sql.exec("SELECT id FROM reports WHERE status = 'pending' LIMIT 1").toArray().length > 0
     }
 
+    all(): StoredReport[] {
+        return this.read('')
+    }
+
     // Reports that arrive from here on wait for the next batch.
     freeze(): StoredReport[] {
         this.sql.exec("UPDATE reports SET status = 'batched' WHERE status = 'pending'")
@@ -61,12 +65,7 @@ export class ReportStore<State extends { city: string }> {
     }
 
     batchReports(): StoredReport[] {
-        return this.sql
-            .exec<{ payload: string; received: number }>(
-                "SELECT payload, received FROM reports WHERE status = 'batched' ORDER BY observed, id"
-            )
-            .toArray()
-            .map(({ payload, received }) => ({ ...JSON.parse(payload), received }))
+        return this.read("WHERE status = 'batched'")
     }
 
     finish(status: 'sent' | 'expired' | 'failed'): void {
@@ -89,6 +88,15 @@ export class ReportStore<State extends { city: string }> {
     cleanupDue(): number | null {
         const row = this.sql.exec<{ received: number | null }>('SELECT min(received) AS received FROM reports').one()
         return row.received === null ? null : row.received + this.limits.retentionMs
+    }
+
+    private read(where: string): StoredReport[] {
+        return this.sql
+            .exec<{ payload: string; received: number }>(
+                `SELECT payload, received FROM reports ${where} ORDER BY observed, id`
+            )
+            .toArray()
+            .map(({ payload, received }) => ({ ...JSON.parse(payload), received }))
     }
 }
 

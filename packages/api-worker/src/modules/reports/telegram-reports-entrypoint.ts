@@ -9,6 +9,7 @@ import {
 import { type Bindings, createCityDatabase, createCityServices, reportError, resolveCityBySlug } from '../../app-env'
 import { AppError } from '../../common/errors'
 import { createLogger } from '@freifahren/worker-kit/logger'
+import { ReportNotificationsService } from '../notifications/report-notifications-service'
 
 import { ReportSubmissionService } from './report-submission-service'
 import { invalidateStationReportsCache } from './reports-cache-middleware'
@@ -42,6 +43,22 @@ export class TelegramReportsEntrypoint extends WorkerEntrypoint<Bindings> implem
                     ),
             })
             const data = await service.submitTelegramReport(parsed.data.report, this.env.TRUSTED_REPORT_GATE)
+            // The gate doesn't announce trusted Telegram reports, since it never scores them.
+            this.ctx.waitUntil(
+                new ReportNotificationsService({ env: this.env, logger })
+                    .announce({
+                        city: city.slug,
+                        report: {
+                            reportId: data.reportId,
+                            stationId: data.stationId,
+                            lineId: data.lineId,
+                            directionId: data.directionId,
+                            timestamp: data.timestamp,
+                            source: 'telegram',
+                        },
+                    })
+                    .catch((error: unknown) => reportError(error, { tags: { task: 'report-notifications' } }))
+            )
             return { ok: true, data }
         } catch (error) {
             const failure = error instanceof AppError ? error : new AppError({ message: 'Report submission failed' })

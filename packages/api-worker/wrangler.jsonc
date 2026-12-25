@@ -14,16 +14,27 @@
     "version_metadata": {
         "binding": "CF_VERSION_METADATA",
     },
-    "observability": {
-        "traces": {
-            "enabled": true,
-            "destinations": ["sentry-traces"],
-            // Slow D1 calls are frequent enough for 10% sampling to capture several each day.
-            "head_sampling_rate": 0.1,
-        },
-    },
-    // Report metadata retention, see report-metadata-retention.ts.
+    // Cloudflare's traces keep the full URL of every request, which for a push is the address of a
+    // device, and nothing can filter them. Sentry traces requests and D1 calls itself.
+    "observability": { "traces": { "enabled": false } },
+    // Report metadata and push subscription retention, see scheduled.ts.
     "triggers": { "crons": ["23 3 * * *"] },
+    "durable_objects": {
+        "bindings": [
+            // One object per city sends its push notifications, see push-delivery.ts.
+            { "name": "PUSH_DELIVERY", "class_name": "PushDelivery" },
+            // One object for all cities signs the tokens for the push services, see push-tokens.ts.
+            { "name": "PUSH_TOKENS", "class_name": "PushTokens" },
+        ],
+    },
+    "migrations": [
+        { "tag": "v1-push-delivery", "new_sqlite_classes": ["PushDelivery"] },
+        { "tag": "v2-push-tokens", "new_sqlite_classes": ["PushTokens"] },
+    ],
+    // New push subscriptions per IP address. Generous, as mobile carriers put many riders behind one.
+    "ratelimits": [
+        { "name": "PUSH_SUBSCRIPTION_LIMIT", "namespace_id": "163001", "simple": { "limit": 30, "period": 60 } },
+    ],
     "workers_dev": true,
     "routes": [
         {

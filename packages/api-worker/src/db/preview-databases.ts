@@ -6,6 +6,7 @@ import { CITY_DATABASES } from '@freifahren/cities'
 import { experimental_readRawConfig } from 'wrangler'
 
 import { logger } from '../common/logger'
+import { generateVapidKeys } from '../modules/notifications/vapid'
 
 import { inGroups, listDatabases, requestD1 } from './preview-d1'
 
@@ -94,14 +95,27 @@ const provision = async (pr: string, out: string) => {
         return { binding, database_name: name, database_id: database.uuid, migrations_dir: 'drizzle' }
     })
 
-    const { name, main, compatibility_date, compatibility_flags, rules, version_metadata, cache } =
-        experimental_readRawConfig({
-            config: resolve(PACKAGE_ROOT, 'wrangler.jsonc'),
-        }).rawConfig
+    // Throwaway keys: each deploy makes new ones, and the app resubscribes when they change.
+    const vapidKeys = await generateVapidKeys()
+    const {
+        name,
+        main,
+        compatibility_date,
+        compatibility_flags,
+        rules,
+        version_metadata,
+        cache,
+        durable_objects,
+        migrations,
+    } = experimental_readRawConfig({
+        config: resolve(PACKAGE_ROOT, 'wrangler.jsonc'),
+    }).rawConfig
     const previews = {
         cache,
         version_metadata,
         d1_databases: d1Databases,
+        // Each preview gets its own objects and storage.
+        durable_objects,
         // Its own accounts, so unreviewed PR code never sees a production session.
         services: [{ binding: 'AUTH', service: 'auth-worker-preview', entrypoint: 'SessionsEntrypoint' }],
         vars: {
@@ -111,12 +125,24 @@ const provision = async (pr: string, out: string) => {
             REPORT_GATE_MODE: 'preview-open',
             CORS_ORIGINS: `https://pr-${pr}-frontend.${WORKERS_SUBDOMAIN}.workers.dev`,
             PREVIEW_WORKERS_SUBDOMAIN: WORKERS_SUBDOMAIN,
+            VAPID_PUBLIC_KEY: vapidKeys.publicKey,
+            VAPID_PRIVATE_KEY: vapidKeys.privateKey,
             // No SENTRY_DSN: previews would otherwise report into the production issue stream.
         },
     }
 
     // D1 CLI commands read top-level bindings. Both views target the same isolated databases.
-    const config = { name, main, compatibility_date, compatibility_flags, rules, d1_databases: d1Databases, previews }
+    const config = {
+        name,
+        main,
+        compatibility_date,
+        compatibility_flags,
+        rules,
+        d1_databases: d1Databases,
+        durable_objects,
+        migrations,
+        previews,
+    }
     writeFileSync(resolve(PACKAGE_ROOT, out), `${JSON.stringify(config, null, 2)}\n`)
     writeFileSync(
         receiptPath,

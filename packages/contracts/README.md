@@ -6,6 +6,7 @@ What crosses a boundary between two FreiFahren Workers, or between a Worker and 
 | ---------------------- | ------------------------------------------------------------------------------------------ | ---------------- |
 | `auth`                 | auth-worker's `SessionsEntrypoint`                                                         | API, Fund        |
 | `report-gate`          | report-gate's `PublicReportsEntrypoint` and `TrustedTelegramReportsEntrypoint`             | API              |
+| `push-notifications`   | API's `/notifications` routes                                                              | app              |
 | `report-notifications` | API's `ReportNotificationsEntrypoint`; telegram-worker's `TelegramNotificationsEntrypoint` | report-gate, API |
 | `telegram-reports`     | API's `TelegramReportsEntrypoint`                                                          | telegram-worker  |
 | `admin`                | API's admin routes                                                                         | report-admin     |

@@ -18,6 +18,8 @@ export const INTERNAL_CODES = [
     'ADMIN_RANGE_TOO_LARGE',
     'UNAUTHENTICATED',
     'AUTH_UNAVAILABLE',
+    'PUSH_UNAVAILABLE',
+    'PUSH_DELIVERY_FAILED',
 ] as const
 
 export type InternalCode = (typeof INTERNAL_CODES)[number]

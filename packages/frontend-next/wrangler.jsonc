@@ -17,6 +17,7 @@
       "!/manifest.webmanifest",
       "!/og-image.jpg",
       "!/profiles/*",
+      "!/push-sw.js",
       "!/pwa-*",
       "!/robots.txt",
       "!/sw.js",

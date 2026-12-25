@@ -17,7 +17,12 @@ export const FEATURE_FLAGS = {
   announcements: 'announcements',
   accounts: 'accounts',
   fund: 'fund',
+  notifications: 'notifications',
 } as const;
+
+const EXPERIMENT_FLAGS = new Set<(typeof FEATURE_FLAGS)[keyof typeof FEATURE_FLAGS]>([
+  FEATURE_FLAGS.notifications,
+]);
 
 type FlagKey = (typeof FEATURE_FLAGS)[keyof typeof FEATURE_FLAGS];
 
@@ -42,8 +47,10 @@ function ensureSubscribed(): void {
     const sync = () => {
       let changed = false;
       for (const key of Object.values(FEATURE_FLAGS)) {
-        const next = posthog.isFeatureEnabled(key) ?? false;
         const nextVariant = posthog.getFeatureFlag(key) ?? false;
+        const enabled = posthog.isFeatureEnabled(key) ?? false;
+        // An experiment's control group sees the app without the feature.
+        const next = EXPERIMENT_FLAGS.has(key) ? enabled && nextVariant !== 'control' : enabled;
         if (values.get(key) !== next) {
           values.set(key, next);
           changed = true;

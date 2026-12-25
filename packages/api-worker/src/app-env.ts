@@ -2,13 +2,16 @@ import type { D1Database, WorkerVersionMetadata } from '@cloudflare/workers-type
 import { CITY_SLUGS, type CityConfig, DEFAULT_CITY_SLUG, getCity } from '@freifahren/cities'
 import type { SessionsService } from '@freifahren/contracts/auth'
 import type { PublicReportGate, TrustedReportGate } from '@freifahren/contracts/report-gate'
-import type { ReportNotifications } from '@freifahren/contracts/report-notifications'
+import type { AcceptedReportNotification, ReportNotifications } from '@freifahren/contracts/report-notifications'
 import { Context, Hono } from 'hono'
 
 import { AppError } from './common/errors'
 import { createLogger, type Logger, type LogLevel } from '@freifahren/worker-kit/logger'
 import { createD1Db, DbConnection } from './db'
 import { InsightsService } from './modules/insights'
+import { createPushAnalytics } from './modules/notifications/push-analytics'
+import { PushNotificationsService } from './modules/notifications/push-notifications-service'
+import type { VapidKeys } from './modules/notifications/vapid'
 import { ReportsService } from './modules/reports'
 import { ReportSubmissionService } from './modules/reports/report-submission-service'
 import { invalidateStationReportsCache } from './modules/reports/reports-cache-middleware'
@@ -60,7 +63,23 @@ export type Bindings = {
     STRIPE_WEBHOOK_SECRET?: string
     POSTHOG_API_KEY?: string
     POSTHOG_HOST?: string
+    // Identify this server to the browsers' push services. Without both, push notifications are off.
+    VAPID_PUBLIC_KEY?: string
+    VAPID_PRIVATE_KEY?: string
+    // Announces reports to a city's push subscribers, see push-delivery.ts.
+    PUSH_DELIVERY?: { getByName(city: string): { accept(input: AcceptedReportNotification): Promise<void> } }
+    // Signs the tokens for the push services, see push-tokens.ts.
+    PUSH_TOKENS?: { getByName(name: string): { authorization(pushService: string): Promise<string> } }
+    // Per IP address. Absent in tests and previews.
+    PUSH_SUBSCRIPTION_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> }
 }
+
+export const pushKeys = ({
+    VAPID_PUBLIC_KEY: publicKey = '',
+    VAPID_PRIVATE_KEY: privateKey = '',
+}: Bindings): VapidKeys | undefined => (publicKey === '' || privateKey === '' ? undefined : { publicKey, privateKey })
+
+export const pushConfigured = (env: Bindings): boolean => pushKeys(env) !== undefined
 
 export type AppConfig = {
     nodeEnv: string
@@ -112,6 +131,7 @@ export type Env = {
     Bindings: Bindings
     Variables: Services & {
         reportSubmissionService: ReportSubmissionService
+        pushNotificationsService: PushNotificationsService
         logger: Logger
         config: AppConfig
         // This request's city database.
@@ -224,6 +244,41 @@ export const createCityServices = (
     }
 }
 
+export const createPushNotificationsService = (
+    env: Bindings,
+    db: DbConnection,
+    transitNetworkDataService: TransitNetworkDataService,
+    logger: Logger,
+    city: CityConfig
+): PushNotificationsService => {
+    return new PushNotificationsService({
+        db,
+        transitNetworkDataService,
+        logger,
+        publicKey: pushKeys(env)?.publicKey,
+        authorize: async (pushService) => {
+            if (env.PUSH_TOKENS === undefined) throw new Error('PUSH_TOKENS binding is unavailable')
+            return env.PUSH_TOKENS.getByName('all').authorization(pushService)
+        },
+        capture: createPushAnalytics({
+            apiKey: env.POSTHOG_API_KEY,
+            host: env.POSTHOG_HOST,
+            city: city.slug,
+            logger,
+        }),
+        city,
+    })
+}
+
+// Keeps work alive after the response. Without an execution context (tests) it just runs.
+export const runInBackground = (c: Context<Env>, work: Promise<unknown>) => {
+    try {
+        c.executionCtx.waitUntil(work)
+    } catch {
+        void work
+    }
+}
+
 const applyServices = (c: Context<Env>, db: DbConnection, config: AppConfig) => {
     // The executionCtx powers the cache write in cachedReference (waitUntil). It throws off
     // Workers (tests, seed CLI), where the cache is absent anyway, so fall back to undefined.
@@ -252,6 +307,10 @@ const applyServices = (c: Context<Env>, db: DbConnection, config: AppConfig) => 
             invalidate: (stationId) =>
                 invalidateStationReportsCache(c.req.url, c.req.header('Origin') ?? null, c.get('city').slug, stationId),
         })
+    )
+    c.set(
+        'pushNotificationsService',
+        createPushNotificationsService(c.env, db, services.transitNetworkDataService, c.get('logger'), c.get('city'))
     )
     c.set('insightsService', services.insightsService)
     c.set('riskService', services.riskService)

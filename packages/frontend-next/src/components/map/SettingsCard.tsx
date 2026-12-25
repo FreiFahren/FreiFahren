@@ -13,6 +13,7 @@ import { Button } from '@freifahren/ui/button';
 import { CardContent } from '@freifahren/ui/card';
 import { SectionHeading } from '@freifahren/ui/section-heading';
 import { Separator } from '@freifahren/ui/separator';
+import { NotificationSettingsLink } from '@/components/notifications/notification-settings-link';
 import { openConsentSettings } from '@/lib/consent';
 import { openContributeModal } from '@/lib/contribute-modal';
 import { openFeedbackModal } from '@/lib/feedback-modal';
@@ -81,6 +82,7 @@ export function SettingsCard({ onClose }: SettingsCardProps) {
         <LanguageSwitcher />
         <CitySwitcher />
         <LineFilterButton />
+        <NotificationSettingsLink />
         <InstallBanner settings />
         <a
           href={SHOP_URL}

@@ -122,6 +122,7 @@ export default defineConfig({
       workbox: {
         // injectRegister is disabled, so configure the update lifecycle explicitly rather than
         // relying on vite-plugin-pwa's injected registration snippet to do it for us.
+        importScripts: ['/push-sw.js'],
         skipWaiting: true,
         clientsClaim: true,
         // Precache the immutable, content-hashed assets: JS/CSS, the IBM Plex woff2 files, and the

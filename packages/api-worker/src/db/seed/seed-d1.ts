@@ -36,6 +36,7 @@ const NON_REFERENCE_TABLES = [
     'report_moderation_events',
     'report_quarantines',
     'reference_seed',
+    'push_subscriptions',
 ] as const
 
 // A new table is a decision — reference data to seed, or user data to leave alone — so an unlisted one

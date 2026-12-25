@@ -1,12 +1,14 @@
 import { drizzle, type DrizzleD1Database } from 'drizzle-orm/d1'
 
 import { lines, lineStations } from './schema/lines'
+import { pushSubscriptions } from './schema/push-subscriptions'
 import { reportModeration, reportModerationEvents, reportQuarantines } from './schema/report-moderation'
 import { reports } from './schema/reports'
 import { segments } from './schema/segments'
 import { stations } from './schema/stations'
 
 export const schema = {
+    pushSubscriptions,
     reports,
     stations,
     lines,
@@ -27,6 +29,7 @@ export type DbConnection = DrizzleD1Database<Schema>
 // Nothing to open or close per request — the binding is the connection.
 export const createD1Db = (d1: D1Database): DbConnection => drizzle(d1, { schema, casing: 'snake_case' })
 
+export * from './schema/push-subscriptions'
 export * from './schema/reports'
 export * from './schema/lines'
 export * from './schema/stations'

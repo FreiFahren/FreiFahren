@@ -81,6 +81,46 @@ Per-city public intake and Telegram forwarding switches live in `@freifahren/cit
 `just dev` runs the API without report-gate and with `REPORT_GATE_MODE=preview-open`, which stores
 reports directly, unscored, as pull request previews do.
 
+## Push notifications
+
+The web app subscribes through `/v0/notifications`; each city's subscriptions live in its own
+database. Every accepted report is announced through `ReportNotificationsService`, which sends push
+for every report and Telegram for reports that did not come from Telegram.
+
+A device gets notifications for 30 minutes after the app was closed, and none while it is open. The
+first report is pushed at once. The next pushes wait 5, 10 and 10 minutes, and each covers every
+report made since the last one. A device gets at most 4 pushes until the app is opened again, and the
+fourth says it is the last. Reports made before the app was closed are left out, so nobody is told
+about their own.
+
+Each city has a `PushDelivery` Durable Object. It stores a report before anything is sent and wakes
+itself when a device is due, so a crash loses nothing. Storing, deduplicating and waking are shared
+with the Telegram Worker's `CityDelivery` through `ReportDelivery` in `@freifahren/worker-kit`; who is
+told, when, and in what words is up to each channel. The limits live on the subscription row. A failed
+push is tried again after 5 minutes and doesn't use one up. After a crash in the middle of sending, up
+to 90 devices can get the same push twice, which replaces the first on the phone.
+
+One `PushTokens` object for all cities signs the token that identifies us to each push service and
+reuses it for six hours, as Apple asks for a new one at most once per hour.
+
+A message names the place in its title and says when the report was made, not when it was sent.
+
+Subscribing needs no account and is limited to 30 a minute per IP address in each Cloudflare location
+(`PUSH_SUBSCRIPTION_LIMIT`). Subscriptions not seen for 30 minutes are deleted with the next delivery
+or by the nightly cleanup. Each delivery is counted in PostHog as `push_notifications_sent`, without
+any device identity.
+
+Without `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` the feature is off. Deleting one is also how to stop
+all pushes at once: the feature flag only hides the setting from riders who don't have it on.
+Generate one pair and keep it: replacing it invalidates every subscription until its owner opens the
+app again.
+
+```sh
+bun run vapid:generate
+wrangler secret put VAPID_PUBLIC_KEY
+wrangler secret put VAPID_PRIVATE_KEY
+```
+
 The Stripe webhook signing secret remains an API Worker secret:
 
 ```sh

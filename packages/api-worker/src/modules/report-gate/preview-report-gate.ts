@@ -1,7 +1,8 @@
 import type { Context } from 'hono'
 
-import type { Env } from '../../app-env'
+import { type Env, reportError, runInBackground } from '../../app-env'
 import { reports } from '../../db'
+import { ReportNotificationsService } from '../notifications/report-notifications-service'
 
 import type { NormalizedReport } from './report-gate-client'
 
@@ -22,5 +23,22 @@ export const submitOpenPreviewReport = async (c: Context<Env>, report: Normalize
 
     const created = createdRows.at(0)
     if (created === undefined) throw new Error('D1 did not return the inserted preview report')
+    // Stands in for the gate, which announces the reports it accepts.
+    runInBackground(
+        c,
+        new ReportNotificationsService({ env: c.env, logger: c.get('logger') })
+            .announce({
+                city: c.get('city').slug,
+                report: {
+                    reportId: created.reportId,
+                    stationId: created.stationId,
+                    lineId: created.lineId,
+                    directionId: created.directionId,
+                    timestamp: created.timestamp.toISOString(),
+                    source: report.source,
+                },
+            })
+            .catch((error: unknown) => reportError(error, { tags: { task: 'report-notifications' } }))
+    )
     return { ...created, timestamp: created.timestamp.toISOString() }
 }

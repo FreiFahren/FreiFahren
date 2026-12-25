@@ -50,6 +50,13 @@
       "when": 1797267235392,
       "tag": "0006_add_line_transport_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797959939515,
+      "tag": "0007_add_push_subscriptions",
+      "breakpoints": true
     }
   ]
 }

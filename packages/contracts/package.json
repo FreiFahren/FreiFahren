@@ -8,6 +8,7 @@
         "./admin": "./src/admin.ts",
         "./auth": "./src/auth.ts",
         "./fund": "./src/fund.ts",
+        "./push-notifications": "./src/push-notifications.ts",
         "./report-gate": "./src/report-gate.ts",
         "./report-notifications": "./src/report-notifications.ts",
         "./telegram-reports": "./src/telegram-reports.ts",

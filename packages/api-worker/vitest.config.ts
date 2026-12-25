@@ -18,6 +18,8 @@ export default defineWorkersConfig(async () => {
             setupFiles: ['./tests/setup.ts'],
             poolOptions: {
                 workers: {
+                    // Only for its Durable Object class; tests call the app directly.
+                    main: './tests/worker.ts',
                     // The reference tables are seeded once into a shared D1 instance; a single worker
                     // keeps that seed coherent across every suite. isolatedStorage is disabled so
                     // report rows persist across tests the way the original libsql suite relied on
@@ -35,6 +37,10 @@ export default defineWorkersConfig(async () => {
                         // rewrites whole tables would otherwise corrupt the shared seed for every
                         // other suite.
                         d1Databases: ['DB', 'DB_RECONCILE'],
+                        durableObjects: {
+                            PUSH_DELIVERY: { className: 'PushDelivery', useSQLite: true },
+                            PUSH_TOKENS: { className: 'PushTokens', useSQLite: true },
+                        },
                         bindings: {
                             TEST_MIGRATIONS: migrations,
                             CORS_ORIGINS:

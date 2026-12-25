@@ -9,6 +9,7 @@ import type { ReportRejection } from '@/components/report/report-verification';
 import type { ContributeSource } from '@/lib/contribute-modal';
 import type { GeolocationPermissionState } from '@/lib/location-prompt';
 import { enqueuePostHog } from '@/lib/posthog-client';
+import type { NotificationStatus } from '@/lib/push-notifications';
 
 // Provider-agnostic analytics facade: the app calls these helpers and never imports the SDK
 // directly. Events stamp their own `timestamp` because PostHog is lazy-loaded and calls buffer
@@ -18,6 +19,7 @@ export type LocationRequestTrigger = 'auto' | 'soft_prompt' | 'report';
 export type LineDetailSource = 'direct' | 'map' | 'report' | 'reports_list' | 'search' | 'station';
 type SuperProperties = {
   map_layer: 'RISK' | 'LINES';
+  notifications_status: NotificationStatus;
 };
 
 export type MatchingReportsContext = {
@@ -27,7 +29,11 @@ export type MatchingReportsContext = {
   report_age_minutes: number;
 };
 
-export type InstallContext = { guide: string; source: 'banner' | 'settings'; step: number };
+export type InstallContext = {
+  guide: string;
+  source: 'banner' | 'settings' | 'notifications';
+  step: number;
+};
 
 /**
  * The events we send and their property shape. Add an entry here to introduce a new event — the
@@ -50,6 +56,16 @@ type AnalyticsEvents = {
   pwa_install_confirmed: { guide: string };
   pwa_install_first_opened: { pwa_os: 'iOS' | 'Android' };
   pwa_install_standalone_launched: Record<string, never>;
+  notifications_settings_viewed: { status: NotificationStatus };
+  notifications_enable_clicked: Record<string, never>;
+  notifications_enabled: Record<string, never>;
+  notifications_enable_failed: { reason: 'denied' | 'error' };
+  notifications_disabled: Record<string, never>;
+  notifications_disable_failed: Record<string, never>;
+  notifications_permission_revoked: Record<string, never>;
+  notifications_test_sent: { ok: boolean };
+  notifications_install_clicked: { guide: string };
+  notification_opened: { kind: 'report' | 'test'; app_running: boolean };
   report_location_completed: LocationDiagnostics & { attemptId: string; durationMs: number };
   report_started: {
     attemptId: string;
@@ -203,6 +219,11 @@ export function setSuperProperties(properties: Partial<SuperProperties>): void {
     console.log('[analytics] register', properties);
   }
   enqueuePostHog((posthog) => posthog.register(properties));
+}
+
+// Person properties outlive the session, so cohorts can compare people over weeks.
+export function setPersonProperties(properties: Partial<SuperProperties>): void {
+  enqueuePostHog((posthog) => posthog.setPersonProperties(properties));
 }
 
 export type FeedbackType = 'feature_request' | 'bug_report' | 'general';

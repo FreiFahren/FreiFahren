@@ -9,6 +9,9 @@ on:
             - 'packages/api-worker/**'
             # Bundled at runtime, so a registry-only change must redeploy this worker.
             - 'packages/cities/**'
+            - 'packages/worker-kit/**'
+            - 'packages/contracts/src/push-notifications.ts'
+            - 'packages/contracts/src/report-notifications.ts'
             - 'packages/contracts/src/transit.ts'
             - 'packages/contracts/package.json'
             - '.github/scripts/seed-input-fingerprint.sh'

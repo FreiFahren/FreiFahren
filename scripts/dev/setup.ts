@@ -3,5 +3,5 @@ import { install } from './install'
 import { seed } from './seed'
 
 await install()
-env()
+await env()
 await seed()

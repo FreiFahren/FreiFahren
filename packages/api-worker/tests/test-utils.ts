@@ -4,6 +4,7 @@ import { vi } from 'vitest'
 import type { Bindings } from '../src/app-env'
 import { app } from '../src/index'
 import { db, lineStations } from './test-db'
+import { objectEnv } from './worker'
 import type {
     IntakeRequest,
     NormalizedReport,
@@ -146,10 +147,15 @@ export const testEnv = (): Bindings => ({
     STRIPE_WEBHOOK_SECRET: overrides.STRIPE_WEBHOOK_SECRET ?? workerEnv.STRIPE_WEBHOOK_SECRET,
     POSTHOG_API_KEY: overrides.POSTHOG_API_KEY ?? workerEnv.POSTHOG_API_KEY,
     POSTHOG_HOST: overrides.POSTHOG_HOST ?? workerEnv.POSTHOG_HOST,
+    PUSH_DELIVERY: overrides.PUSH_DELIVERY ?? workerEnv.PUSH_DELIVERY,
+    PUSH_TOKENS: overrides.PUSH_TOKENS ?? workerEnv.PUSH_TOKENS,
+    PUSH_SUBSCRIPTION_LIMIT: overrides.PUSH_SUBSCRIPTION_LIMIT,
     REPORT_GATE: overrides.REPORT_GATE ?? reportGateBinding,
     TRUSTED_REPORT_GATE: overrides.TRUSTED_REPORT_GATE ?? trustedReportGateBinding,
     ...overrides,
 })
+
+objectEnv.current = testEnv
 
 export const setSystemTime = (date?: Date) => {
     if (date === undefined) {

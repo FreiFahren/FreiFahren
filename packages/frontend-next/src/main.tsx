@@ -7,7 +7,7 @@ import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persi
 import { get, set, del } from 'idb-keyval';
 import { registerSW } from 'virtual:pwa-register';
 import { queryClient, PERSISTED_CACHE_MAX_AGE } from './api/queryClient';
-import { capturePageview } from './lib/analytics';
+import { capturePageview, track } from './lib/analytics';
 import { getConsent, syncConsentToPostHog } from './lib/consent';
 import { loadPostHog, setPostHogFlagAccount } from './lib/posthog-client';
 import { getSessionAccountId, refreshSessionAccount } from './lib/session';
@@ -113,6 +113,18 @@ const persister = createAsyncStoragePersister({
   },
 });
 
+// Set by push-sw.js when a tapped notification had to start the app.
+const openedBy = new URL(window.location.href);
+const notificationKind = openedBy.searchParams.get('notification');
+if (notificationKind !== null) {
+  track('notification_opened', {
+    kind: notificationKind === 'test' ? 'test' : 'report',
+    app_running: false,
+  });
+  openedBy.searchParams.delete('notification');
+  window.history.replaceState(window.history.state, '', openedBy);
+}
+
 // 'viewport' preloads each <Link>'s route (chunk + loader data) once it's on screen via an
 // IntersectionObserver — so the pages reachable from the current view warm in the background
 const router = createRouter({ routeTree, defaultPreload: 'viewport' });
@@ -121,6 +133,20 @@ declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router;
   }
+}
+
+// Sent by push-sw.js when a notification is tapped while the app is open.
+if (!__CAPACITOR__ && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
+    if (typeof data !== 'object' || data === null) return;
+    if (!('type' in data) || data.type !== 'open-path') return;
+    if (!('path' in data) || typeof data.path !== 'string') return;
+    router.history.push(data.path);
+    track('notification_opened', {
+      kind: 'kind' in data && data.kind === 'test' ? 'test' : 'report',
+      app_running: true,
+    });
+  });
 }
 
 // Pageviews are captured here manually (PostHog's automatic capture is off). Module scope, not an

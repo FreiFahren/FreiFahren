@@ -1,17 +1,27 @@
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { exists, FRONTEND, show, WORKERS } from './paths'
+import { generateVapidKeys } from '../../packages/api-worker/src/modules/notifications/vapid'
+
+import { API, exists, FRONTEND, show, WORKERS } from './paths'
 
 const LOCAL_ONLY = 'SENTRY_DSN=\nNODE_ENV=development\n'
+const VAPID = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY']
+
+// Each checkout gets its own pair, so push notifications work locally without a shared secret.
+async function vapidVars() {
+    const { publicKey, privateKey } = await generateVapidKeys()
+    return `VAPID_PUBLIC_KEY=${publicKey}\nVAPID_PRIVATE_KEY=${privateKey}\n`
+}
 
 // `workers` adds Workers from outside this repository, like the private services.
-export function env(workers: string[] = []) {
+export async function env(workers: string[] = []) {
     for (const dir of [...WORKERS, ...workers]) {
         const devVars = join(dir, '.dev.vars')
         if (!exists(dir) || exists(devVars)) continue
 
-        writeFileSync(devVars, exampleWithout(join(dir, '.dev.vars.example'), ['SENTRY_DSN', 'NODE_ENV']) + LOCAL_ONLY)
+        const example = exampleWithout(join(dir, '.dev.vars.example'), ['SENTRY_DSN', 'NODE_ENV', ...VAPID])
+        writeFileSync(devVars, example + LOCAL_ONLY + (dir === API ? await vapidVars() : ''))
         console.log(`created ${show(devVars)}`)
     }
 
@@ -31,4 +41,4 @@ function exampleWithout(example: string, keys: string[]) {
     return kept === '' ? '' : `${kept}\n`
 }
 
-if (import.meta.main) env()
+if (import.meta.main) await env()

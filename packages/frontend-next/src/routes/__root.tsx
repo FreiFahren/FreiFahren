@@ -7,6 +7,7 @@ import { FeedbackCard } from '@/components/feedback/FeedbackCard';
 import { LegalDisclaimer } from '@/components/LegalDisclaimer';
 import { CityLocationPrompt } from '@/components/map/city-location-prompt';
 import { PersistentMapView } from '@/components/map/PersistentMapView';
+import { PushNotificationSync } from '@/components/notifications/push-notification-sync';
 import { Onboarding } from '@/components/onboarding/Onboarding';
 import { ScreenshotBranding } from '@/components/ScreenshotBranding';
 import { GeolocationProvider } from '@/contexts/GeolocationProvider';
@@ -33,6 +34,7 @@ export const Route = createRootRoute({
     <GeolocationProvider>
       <ReportSimulationProvider>
         <NativeAppReady />
+        <PushNotificationSync />
         <PersistentMapView />
         <Outlet />
         <Onboarding />
