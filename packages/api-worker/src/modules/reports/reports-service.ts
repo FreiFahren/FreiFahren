@@ -18,6 +18,7 @@ import {
     ifDirectionPresentWithoutLineClearDirection,
     assertKnownStationReference,
 } from './post-process-report'
+import { cachedPredictionSample } from './prediction-sample-cache'
 import { annotateReportExpiry, isLive } from './report-decay'
 import { calculateReportTarget } from './report-target'
 
@@ -125,10 +126,15 @@ export const selectVisibleReports = (
 }
 
 export class ReportsService {
+    /*
+     * `predictionSampleKey` names the city for the shared prediction sample (see
+     * prediction-sample-cache.ts). Without it every request reads its own sample.
+     */
     constructor(
         private db: DbConnection,
         private transitNetworkDataService: TransitNetworkDataService,
-        private predictionWeekendMultiplier?: number
+        private predictionWeekendMultiplier?: number,
+        private predictionSampleKey?: string
     ) {}
 
     async getRealReports({
@@ -341,19 +347,22 @@ export class ReportsService {
         const allowedStationIds = new Set(
             stationId === undefined ? mappedStationIds.filter((id) => !reportedStationIds.has(id)) : [stationId]
         )
-        const candidates = await this.loadPredictionCandidates(stationId, viewer)
+        // A citywide ranking can lag new evidence by a minute. Station queries always read fresh rows.
+        const sample =
+            stationId === undefined && this.predictionSampleKey !== undefined
+                ? await cachedPredictionSample(this.predictionSampleKey, () => this.loadPredictionSample())
+                : await this.loadPredictionSample(stationId)
+
+        // Hidden reports must not resurface as predictions, even for the reporter.
+        // Apply the current request's trust threshold after reading the shared sample.
+        const { rows } = selectVisibleReports(sample, { minStationTrust: viewer?.minStationTrust ?? 0 })
         return {
-            reports: this.predictReports(numberOfReportsToFetch, from, to, currentTime, allowedStationIds, candidates),
+            reports: this.predictReports(numberOfReportsToFetch, from, to, currentTime, allowedStationIds, rows),
         }
     }
 
-    // Latest visible reports, which `predictReports` scores per station.
-    // Fetched separately so getReports can run it concurrently with resolveAllowedStationIds.
-    private async loadPredictionCandidates(
-        stationId?: StationId,
-        viewer?: ViewerContext
-    ): Promise<PredictionCandidate[]> {
-        const rows = await this.db
+    private async loadPredictionSample(stationId?: StationId): Promise<ScoredRow[]> {
+        return this.db
             .select({
                 stationId: reports.stationId,
                 timestamp: reports.timestamp,
@@ -366,20 +375,6 @@ export class ReportsService {
             .where(stationId !== undefined ? eq(reports.stationId, stationId) : undefined)
             .orderBy(desc(reports.timestamp))
             .limit(1000)
-
-        /*
-         * Filtered by the same rule as the reports themselves. Prediction infers where inspectors
-         * usually are from where they have recently been reported, so leaving suppressed traffic in
-         * here would let it shape the map anyway — hidden from the list, then handed straight back
-         * as a synthesised report. Nothing about the viewer applies to a historic sample, so this
-         * asks only about trust.
-         */
-        const visible = selectVisibleReports(rows, { minStationTrust: viewer?.minStationTrust ?? 0 })
-        return visible.rows.map((row) => ({
-            stationId: row.stationId,
-            timestamp: row.timestamp,
-            lineId: row.lineId,
-        }))
     }
 
     private predictReports(
@@ -388,7 +383,7 @@ export class ReportsService {
         to: DateTime,
         currentTime: DateTime,
         allowedStationIds: ReadonlySet<StationId>,
-        candidateRows: Awaited<ReturnType<ReportsService['loadPredictionCandidates']>>
+        candidateRows: readonly PredictionCandidate[]
     ): PredictedReport[] {
         if (numberOfReportsToFetch <= 0) return []
         if (allowedStationIds.size === 0) return []

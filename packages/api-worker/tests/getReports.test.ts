@@ -8,7 +8,9 @@ import {
     getDefaultReportsRange,
     MAX_REPORTS_TIMEFRAME,
 } from '../src/modules/reports/constants'
+import { clearPredictionSamples } from '../src/modules/reports/prediction-sample-cache'
 import { ReportsService } from '../src/modules/reports/reports-service'
+import { TransitNetworkDataService } from '../src/modules/transit/transit-network-data-service'
 import { db, lineStations, lines, reports } from './test-db'
 import { appRequestWithRedirect, findLongestLine, sendReportRequest, setSystemTime } from './test-utils'
 
@@ -69,6 +71,35 @@ describe('Timeframe filtering', () => {
         await db.delete(reports)
         Settings.now = () => Date.now()
         setSystemTime()
+    })
+
+    it('refreshes the shared prediction sample after one minute without delaying live reports', async ({
+        onTestFinished,
+    }) => {
+        onTestFinished(clearPredictionSamples)
+        const start = DateTime.utc(2026, 12, 25, 10)
+        const transit = new TransitNetworkDataService(db)
+        const service = () => new ReportsService(db, transit, undefined, 'berlin')
+        const range = { from: start.minus({ hours: 1 }), to: start.plus({ minutes: 1 }) }
+        const predict = (seconds: number, minStationTrust = 0) => {
+            const currentTime = start.plus({ seconds })
+            setSystemTime(currentTime.toJSDate())
+            return service().getLiveMapPredictions({
+                ...range,
+                currentTime,
+                liveReports: [],
+                viewer: { minStationTrust },
+            })
+        }
+
+        expect(await predict(0)).toEqual([])
+        await sendReportAt(start.plus({ seconds: 1 }).toJSDate())
+        expect(await predict(59)).toEqual([])
+        const live = await service().getLiveReports({ ...range, currentTime: start.plus({ seconds: 59 }) })
+        expect(live.map((row) => row.stationId)).toEqual([testStationId])
+        expect((await predict(60)).map((row) => row.stationId)).toEqual([testStationId])
+        expect(await predict(61, 2)).toEqual([])
+        expect((await predict(62)).map((row) => row.stationId)).toEqual([testStationId])
     })
 
     it('returns data in the specified timeframe when from and to query params are present', async () => {

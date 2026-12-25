@@ -78,11 +78,24 @@ test('dismissing the banner keeps it hidden after reload', async ({ page }) => {
       ],
     }),
   );
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  // The toast needs both history slices. Keep startup outside the render check
+  // so the paused clock can advance after the last response reaches the page.
+  const history = [1, 23].map((hours) =>
+    page.waitForResponse(async (response) => {
+      const { pathname, searchParams } = new URL(response.url());
+      if (pathname !== '/v0/reports' || searchParams.get('mode') !== 'history') return false;
+      const span = Date.parse(searchParams.get('to')!) - Date.parse(searchParams.get('from')!);
+      return span === hours * 3_600_000 && response.ok() && (await response.finished()) === null;
+    }),
+  );
+  await Promise.all([page.goto('/', { waitUntil: 'domcontentloaded' }), ...history]);
   const bubble = page.getByRole('status').filter({ has: page.locator('a[href*="reports"]') });
-  // Allow the query notifications to render, then hold time still through dismissal.
+  // The first tick also runs map startup work. On a busy runner that alone can
+  // consume the assertion timeout before the toast is checked even once.
+  await page.clock.runFor(50);
   await expect
     .poll(async () => {
+      if (await bubble.isVisible()) return true;
       await page.clock.runFor(50);
       return bubble.isVisible();
     })

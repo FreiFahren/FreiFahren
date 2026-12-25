@@ -196,11 +196,24 @@ export const createCityDatabase = (env: Bindings, city: CityConfig): DbConnectio
     return createD1Db(binding)
 }
 
-export const createCityServices = (db: DbConnection, city: CityConfig, ctx: CacheCtx, version?: string): Services => {
+export const createCityServices = (
+    db: DbConnection,
+    city: CityConfig,
+    ctx: CacheCtx,
+    version?: string,
+    sharedCachesDisabled = false
+): Services => {
     // Cache API entries outlive deploys, while preview deploys can replace the underlying transit seed.
     const cacheCtx: CacheCtx = ctx ? { version, waitUntil: (promise) => ctx.waitUntil(promise) } : undefined
     const transitNetworkDataService = new TransitNetworkDataService(db, city.slug, cacheCtx)
-    const reportsService = new ReportsService(db, transitNetworkDataService, city.reporting.predictionWeekendMultiplier)
+    // Shared only inside a Worker request (tests and the seed CLI have no ctx) and while shared caches are on.
+    const predictionSampleKey = ctx !== undefined && !sharedCachesDisabled ? city.slug : undefined
+    const reportsService = new ReportsService(
+        db,
+        transitNetworkDataService,
+        city.reporting.predictionWeekendMultiplier,
+        predictionSampleKey
+    )
     return {
         transitNetworkDataService,
         reportsService,
@@ -219,7 +232,13 @@ const applyServices = (c: Context<Env>, db: DbConnection, config: AppConfig) => 
         cacheCtx = undefined
     }
 
-    const services = createCityServices(db, c.get('city'), cacheCtx, c.env.CF_VERSION_METADATA?.id)
+    const services = createCityServices(
+        db,
+        c.get('city'),
+        cacheCtx,
+        c.env.CF_VERSION_METADATA?.id,
+        c.env.PUBLIC_EDGE_CACHE_DISABLED === 'true'
+    )
     c.set('config', config)
     c.set('reportsService', services.reportsService)
     c.set(
