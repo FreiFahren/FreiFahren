@@ -77,7 +77,7 @@ export const createApp = () => {
                 'Authorization',
             ],
             allowMethods: ['GET', 'POST', 'OPTIONS'],
-            exposeHeaders: ['ETag', 'Last-Modified'],
+            exposeHeaders: ['ETag', 'Last-Modified', 'Retry-After'],
         })
     )
     // Workers Cache stores these cacheable responses before invoking this handler.

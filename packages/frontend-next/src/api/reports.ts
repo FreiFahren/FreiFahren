@@ -17,6 +17,7 @@ import { captureIssue, traceAction } from '@/lib/error-monitoring';
 import { safeLocalStorage } from '@/lib/safe-storage';
 
 import { API_URL, fetchJson } from './client';
+import { retryReportRead } from './report-read-retry';
 import { resolveLineId } from '@/lib/line-variants';
 import { useLines } from './transit';
 import { riskQueryOptions } from './risk';
@@ -273,6 +274,7 @@ export const reportsQueryOptions = (options: ReportsSliceQuery) => {
   const toAgo = options.mode === 'live' ? 0 : options.toAgo;
   return queryOptions({
     queryKey: [...reportsQueryKey, fromAgo, toAgo, mode] as const,
+    retry: retryReportRead,
     queryFn: async () => {
       const now = Date.now();
       const params = new URLSearchParams({ mode });
@@ -339,6 +341,7 @@ export const stationReportCountQueryOptions = (stationId: string) => {
   const to = new Date(toMs).toISOString();
   return queryOptions({
     queryKey: [...reportsQueryKey, stationId, from, to] as const,
+    retry: retryReportRead,
     queryFn: async () => {
       const params = new URLSearchParams({ mode: 'history', from, to });
       const reports = await fetchJson<Report[]>(`/v0/reports/${stationId}?${params.toString()}`);

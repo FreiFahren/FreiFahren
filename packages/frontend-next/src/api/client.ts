@@ -16,11 +16,16 @@ export const API_URL = resolveApiUrl(requireEnv('VITE_API_URL'));
 
 export class HttpError extends Error {
   readonly status: number;
+  readonly retryAfterMs?: number;
 
-  constructor(path: string, status: number) {
+  constructor(path: string, status: number, retryAfter?: string | null) {
     super(`Request to ${path} failed: ${status}`);
     this.name = 'HttpError';
     this.status = status;
+    const seconds = Number(retryAfter);
+    if (status === 503 && Number.isInteger(seconds) && seconds > 0) {
+      this.retryAfterMs = seconds * 1000;
+    }
   }
 }
 
@@ -30,7 +35,7 @@ export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T>
   url.searchParams.set('city', currentCitySlug);
   const response = await fetch(url, init);
   if (!response.ok) {
-    throw new HttpError(path, response.status);
+    throw new HttpError(path, response.status, response.headers.get('Retry-After'));
   }
   return response.json();
 }

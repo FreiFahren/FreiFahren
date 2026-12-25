@@ -3,7 +3,7 @@ import { ContentfulStatusCode } from 'hono/utils/http-status'
 
 import { AppConfig, Env, reportError } from '../app-env'
 
-import { AppError } from './errors'
+import { AppError, ReportReadUnavailable } from './errors'
 
 export const handleError = (err: Error, c: Context<Env>) => {
     // config is unset if registerContext threw before storing it (e.g. missing CORS_ORIGINS or db
@@ -22,6 +22,11 @@ export const handleError = (err: Error, c: Context<Env>) => {
         reportError(err, {
             tags: { method: c.req.method, path: new URL(c.req.url).pathname },
         })
+    }
+
+    if (err instanceof ReportReadUnavailable) {
+        c.header('Retry-After', '1')
+        c.header('Cache-Control', 'no-store')
     }
 
     if (err instanceof AppError) {

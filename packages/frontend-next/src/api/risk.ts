@@ -1,4 +1,5 @@
 import { fetchJson } from './client';
+import { retryReportRead } from './report-read-retry';
 
 export type SegmentRisk = { risk: number };
 export type RiskData = { segments_risk: Record<string, SegmentRisk> };
@@ -24,6 +25,7 @@ export const riskColor = (risk: number | undefined): string => RISK_COLORS[riskL
 export const riskQueryOptions = () =>
   ({
     queryKey: ['risk'],
+    retry: retryReportRead,
     queryFn: () => fetchJson<RiskData>('/v0/risk'),
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,

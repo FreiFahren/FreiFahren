@@ -61,7 +61,7 @@ export function LineDetail({ line, onClose, source }: LineDetailProps) {
       ? line.name
       : `${t(line.transportMode, { ns: MODE_NAMESPACE })} ${line.name}`;
   const { data: insights } = useLineInsights(line.key);
-  const { data: reports, isSuccess: hasLiveReports } = useReports({
+  const { data: reports, hasCompleteData: hasLiveReports } = useReports({
     mode: 'history',
     timeframeMs: DAY_MS,
   });

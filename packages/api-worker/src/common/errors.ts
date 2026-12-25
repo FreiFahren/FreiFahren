@@ -12,6 +12,7 @@ export const INTERNAL_CODES = [
     'REPORTING_DISABLED',
     'TURNSTILE_FAILED',
     'REPORT_GATE_UNAVAILABLE',
+    'REPORT_READ_UNAVAILABLE',
     'ADMIN_UNAUTHORIZED',
     'ADMIN_UNAVAILABLE',
     'ADMIN_RANGE_TOO_LARGE',
@@ -56,6 +57,13 @@ export class AppError extends Error {
         this.statusCode = statusCode
         this.internalCode = internalCode
         this.description = description
+    }
+}
+
+export class ReportReadUnavailable extends AppError {
+    constructor(cause: Error) {
+        super({ message: 'Reports temporarily unavailable', statusCode: 503, internalCode: 'REPORT_READ_UNAVAILABLE' })
+        this.cause = cause
     }
 }
 

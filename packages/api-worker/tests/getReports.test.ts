@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:test'
 import { eq } from 'drizzle-orm'
 import { DateTime, Settings } from 'luxon'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -151,6 +152,72 @@ describe('Timeframe filtering', () => {
 
         expect(timestamps.length).toBe(1)
         expect(timestamps[0] >= from && timestamps[0] <= to).toBe(true)
+    })
+
+    describe('D1 report read failures', () => {
+        afterEach(() => {
+            vi.restoreAllMocks()
+        })
+
+        const failReads = (message: string, failures: number) => {
+            const prepare = env.DB.prepare.bind(env.DB)
+            const attempts = vi.fn()
+            vi.spyOn(env.DB, 'prepare').mockImplementation((query) => {
+                const statement = prepare(query)
+                if (!query.includes('from "reports" where ("reports"."timestamp"')) return statement
+
+                const bind = statement.bind.bind(statement)
+                vi.spyOn(statement, 'bind').mockImplementation((...params) => {
+                    attempts()
+                    const bound = bind(...params)
+                    if (attempts.mock.calls.length <= failures) {
+                        vi.spyOn(bound, 'raw').mockRejectedValue(new Error(message))
+                    }
+                    return bound
+                })
+                return statement
+            })
+            return attempts
+        }
+
+        it.each([
+            'D1_ERROR: Network connection lost.',
+            'D1_ERROR: Internal error while starting up D1 DB storage caused object to be reset; reference = test',
+            'D1_ERROR: D1 DB is overloaded. Requests queued for too long.',
+            'D1_ERROR: Currently processing a long-running import.',
+        ])('returns an uncached 503 without replaying %s', async (message) => {
+            const attempts = failReads(message, 1)
+            const response = await appRequestWithRedirect('/reports')
+            expect(response.status).toBe(503)
+            expect(response.headers.get('Retry-After')).toBe('1')
+            expect(response.headers.get('Access-Control-Expose-Headers')).toContain('Retry-After')
+            expect(response.headers.get('Cache-Control')).toContain('no-store')
+            expect(await response.json()).toMatchObject({ details: { internal_code: 'REPORT_READ_UNAVAILABLE' } })
+            expect(attempts).toHaveBeenCalledTimes(1)
+        })
+
+        it.each(['station', 'risk'])('lets the client retry a %s read after a disconnect', async (scope) => {
+            await sendReportAt(new Date())
+            const attempts = failReads('D1_ERROR: Network connection lost.', 1)
+            const path = scope === 'station' ? `/reports/${testStationId}` : '/risk'
+            const response = await appRequestWithRedirect(path)
+            expect(response.status).toBe(503)
+            expect(response.headers.get('Retry-After')).toBe('1')
+            expect(response.headers.get('Access-Control-Expose-Headers')).toContain('Retry-After')
+            expect(response.headers.get('Cache-Control')).toContain('no-store')
+            expect(attempts).toHaveBeenCalledTimes(1)
+            const retry = await appRequestWithRedirect(path)
+            expect(retry.status).toBe(200)
+            if (scope === 'station') expect(await getRealReports(retry)).toMatchObject([{ stationId: testStationId }])
+        })
+
+        it('keeps unexpected SQL failures visible without a retry hint', async () => {
+            const attempts = failReads('D1_ERROR: no such table: reports', 1)
+            const response = await appRequestWithRedirect('/reports')
+            expect(response.status).toBe(500)
+            expect(response.headers.get('Retry-After')).toBeNull()
+            expect(attempts).toHaveBeenCalledTimes(1)
+        })
     })
 
     it('returns 400 when from is after to', async () => {

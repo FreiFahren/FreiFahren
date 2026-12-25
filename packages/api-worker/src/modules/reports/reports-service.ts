@@ -1,7 +1,7 @@
-import { and, desc, eq, gte, lte } from 'drizzle-orm'
+import { and, desc, DrizzleQueryError, eq, gte, lte } from 'drizzle-orm'
 import { DateTime } from 'luxon'
 
-import { AppError } from '../../common/errors'
+import { AppError, ReportReadUnavailable } from '../../common/errors'
 import { DbConnection, InsertReport, reports } from '../../db/'
 import type { TransitNetworkDataService } from '../transit/transit-network-data-service'
 import type { StationId } from '../transit/types'
@@ -148,7 +148,7 @@ export class ReportsService {
         stationId?: StationId
         viewer?: ViewerContext
     }): Promise<RawReportSummary[]> {
-        const dbResults = await this.db
+        const query = this.db
             .select({
                 timestamp: reports.timestamp,
                 stationId: reports.stationId,
@@ -165,6 +165,23 @@ export class ReportsService {
                     stationId !== undefined ? eq(reports.stationId, stationId) : undefined
                 )
             )
+
+        // D1 already retries eligible reads.
+        const dbResults = await query.execute().catch((error: unknown) => {
+            if (!(error instanceof DrizzleQueryError)) throw error
+            const message = error.cause?.message ?? ''
+            if (
+                message === 'D1_ERROR: Network connection lost.' ||
+                message.startsWith(
+                    'D1_ERROR: Internal error while starting up D1 DB storage caused object to be reset'
+                ) ||
+                message === 'D1_ERROR: D1 DB is overloaded. Requests queued for too long.' ||
+                message === 'D1_ERROR: Currently processing a long-running import.'
+            ) {
+                throw new ReportReadUnavailable(error)
+            }
+            throw error
+        })
 
         // A confirmation just outside the displayed range still counts, but is not itself returned.
         const requestedReports = dbResults.filter(

@@ -27,7 +27,7 @@ export function StationDetail({ station, onClose }: StationDetailProps) {
   const { t } = useTranslation(NAMESPACE);
   const queryClient = useQueryClient();
   const { data: lines } = useLines();
-  const { data: reports, isSuccess: hasLiveReports } = useReports({
+  const { data: reports, hasCompleteData: hasLiveReports } = useReports({
     mode: 'history',
     timeframeMs: DAY_MS,
   });
