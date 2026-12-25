@@ -3,7 +3,7 @@ import * as SentryReact from '@sentry/react';
 
 import { currentCitySlug, isLocalhost } from '@/lib/city';
 import { isGoogleTranslateOverflow } from '@/lib/google-translate-error';
-import { optionalEnv } from '@/lib/utils';
+import { isPreviewBuild, optionalEnv } from '@/lib/utils';
 
 function doNotTrackEnabled(): boolean {
   const nav = navigator as Navigator & { msDoNotTrack?: string };
@@ -26,7 +26,7 @@ export function initErrorMonitoring(): void {
     // The build timestamp doubles as the release/app version so issues group by deploy. Matches the
     // "App version" data point disclosed in the privacy policy.
     release: __BUILD_ID__,
-    environment: import.meta.env.MODE,
+    environment: !__CAPACITOR__ && isPreviewBuild ? 'preview' : import.meta.env.MODE,
     // Tag every event with the runtime so native (ios/android) and web issues are filterable.
     // city is resolved at boot from the hostname (web) or stored preference (native).
     initialScope: { tags: { platform: Capacitor.getPlatform(), city: currentCitySlug } },

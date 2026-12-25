@@ -12,11 +12,12 @@ const defaultNativeDebug = Capacitor.DEBUG;
 
 beforeEach(() => {
   vi.stubEnv('DEV', false);
+  vi.stubEnv('MODE', 'production');
   vi.stubEnv('VITE_SENTRY_DSN', 'https://key@example.org/1');
   vi.stubGlobal('__BUILD_ID__', 'test');
   vi.stubGlobal('__CAPACITOR__', false);
   vi.stubGlobal('navigator', {});
-  vi.stubGlobal('window', { location: { hostname: 'berlin.freifahren.org' } });
+  vi.stubGlobal('window', { location: new URL('https://berlin.freifahren.org/') });
 });
 
 afterEach(() => {
@@ -42,21 +43,43 @@ it.each(['localhost', 'hamburg.localhost', '127.0.0.1', '[::1]'])(
   },
 );
 
-it('initializes Sentry for the deployed web app', () => {
-  initErrorMonitoring();
-  expect(SentryReact.init).toHaveBeenCalledOnce();
-});
+it.each([
+  ['true', '', 'preview'],
+  ['false', '?preview=true', 'production'],
+  [undefined, '?city=hamburg', 'production'],
+] as const)(
+  'labels web builds with VITE_PREVIEW=%s and search %s as %s',
+  async (preview, search, expected) => {
+    vi.stubEnv('VITE_PREVIEW', preview);
+    window.location.search = search;
+    vi.resetModules();
+    const monitoring = await import('../src/lib/error-monitoring');
+    monitoring.initErrorMonitoring();
+    expect(SentryReact.init).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ environment: expected, release: 'test' }),
+    );
+  },
+);
 
 it.each([true, false])(
   'respects the native debug flag (%s) on a localhost WebView',
   async (debug) => {
     vi.stubGlobal('__CAPACITOR__', true);
+    vi.stubEnv('VITE_PREVIEW', 'true');
+    vi.resetModules();
+    const monitoring = await import('../src/lib/error-monitoring');
     vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
     window.location.hostname = 'localhost';
     Capacitor.DEBUG = debug;
-    initErrorMonitoring();
+    monitoring.initErrorMonitoring();
     await vi.dynamicImportSettled();
     expect(SentryCapacitor.init).toHaveBeenCalledTimes(debug ? 0 : 1);
+    if (!debug) {
+      expect(SentryCapacitor.init).toHaveBeenCalledWith(
+        expect.objectContaining({ environment: 'production' }),
+        SentryReact.init,
+      );
+    }
     expect(SentryReact.init).not.toHaveBeenCalled();
   },
 );
