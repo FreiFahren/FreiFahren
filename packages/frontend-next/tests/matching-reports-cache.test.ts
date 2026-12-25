@@ -470,7 +470,16 @@ it.each([
       if (loadingLocation) expect(html).toContain('min-h-5');
       else expect(html).not.toContain('min-h-5');
       expect(requests).toEqual([]);
-      expect(client.getQueryCache().findAll({ queryKey: ['reports'] })).toHaveLength(2);
+      // The station counter subscribes to history without starting the matching queries.
+      const history = client
+        .getQueryCache()
+        .findAll({ queryKey: ['reports'] })
+        .filter((query) => query.queryKey.at(-1) === 'history');
+      expect(
+        history.every(
+          (query) => query.state.data === undefined && query.state.fetchStatus === 'idle',
+        ),
+      ).toBe(true);
       expect(client.getQueryState(segmentsQueryOptions().queryKey)).toBeUndefined();
     } finally {
       client.clear();

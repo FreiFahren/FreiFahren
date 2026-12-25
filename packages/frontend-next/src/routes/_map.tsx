@@ -9,6 +9,22 @@ import { StationSearch } from '@/components/map/StationSearch';
 import { StatsPopUp } from '@/components/map/StatsPopUp';
 import { RefreshNotification } from '@/components/RefreshNotification';
 import { Toaster } from '@/components/toaster';
+import { useLegalDisclaimerReview } from '@/lib/legal-disclaimer';
+import { useOnboardingComplete } from '@/lib/onboarding';
+
+function MapToasts() {
+  const onboarded = useOnboardingComplete();
+  const reviewingTerms = useLegalDisclaimerReview();
+  if (!onboarded) return null;
+
+  return (
+    <>
+      {!reviewingTerms && <Toaster className="z-25 col-start-2 row-start-2 min-w-0" />}
+      <StatsPopUp />
+      <RefreshNotification />
+    </>
+  );
+}
 
 export const Route = createFileRoute('/_map')({
   // Pathless layout — never the active leaf; its children declare their own flag.
@@ -24,12 +40,10 @@ export const Route = createFileRoute('/_map')({
         <div className="grid grid-cols-[1fr_minmax(0,auto)_1fr] grid-rows-[auto_1fr] items-start gap-x-2 gap-y-3 px-3 sm:grid-cols-[1fr_var(--container-md)_1fr]">
           <StationSearch />
           <SettingsButton />
-          <Toaster className="z-25 col-start-2 row-start-2 min-w-0" />
+          <MapToasts />
           <LayerToggleButton />
         </div>
       </div>
-      <StatsPopUp />
-      <RefreshNotification />
       <ReportsOverviewButton />
       <ReportButton />
       <Outlet />

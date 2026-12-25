@@ -173,7 +173,10 @@ const persistedApp = (
     // refetch per key, regardless of how many observers mount. This is stale-while-revalidate
     // without the per-observer fan-out that `refetchOnMount: 'always'` would cause.
     onSuccess={() => {
-      void queryClient.invalidateQueries();
+      // Historical windows can keep their normal staleTime across launches.
+      void queryClient.invalidateQueries({
+        predicate: (query) => query.meta?.refetchOnRestore !== false,
+      });
     }}
     persistOptions={{
       persister,

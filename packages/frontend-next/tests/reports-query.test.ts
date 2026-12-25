@@ -1,10 +1,13 @@
+// @vitest-environment happy-dom
 vi.mock('../src/lib/analytics', () => ({ track: vi.fn() }));
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createElement } from 'react';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 
 const requests: URL[] = [];
+let stationFixture: (typeof observation)[] | undefined;
 const failures = { enabled: false };
 const observation = {
   stationId: 'station',
@@ -22,6 +25,7 @@ vi.mock('../src/api/client', () => ({
     const url = new URL(path, 'https://api.test');
     requests.push(url);
     if (failures.enabled) throw new Error('Offline');
+    if (url.pathname === '/v0/reports/station' && stationFixture) return stationFixture;
     return url.searchParams.get('mode') === 'live' ? [observation, prediction] : [observation];
   },
 }));
@@ -36,8 +40,14 @@ vi.mock('../src/lib/error-monitoring', () => ({
 }));
 vi.mock('../src/api/transit', () => ({ useLines: () => ({ data: [] }) }));
 
-const { HOUR_MS, DAY_MS, reportsQueryOptions, stationReportCountQueryOptions, useReports } =
-  await import('../src/api/reports');
+const {
+  HOUR_MS,
+  DAY_MS,
+  reportsQueryOptions,
+  stationReportCountQueryOptions,
+  useReports,
+  useStationReportCount,
+} = await import('../src/api/reports');
 const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } });
 
 beforeEach(() => {
@@ -48,6 +58,8 @@ afterEach(() => {
   client.clear();
   requests.length = 0;
   failures.enabled = false;
+  stationFixture = undefined;
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -147,4 +159,61 @@ describe('Live reports and history cache isolation', () => {
       expect(request.searchParams.has('to')).toBe(true);
     }
   });
+});
+
+describe('Weekly station counts', () => {
+  function Count() {
+    return String(useStationReportCount('station'));
+  }
+
+  it.each(['complete', 'empty', 'partial', 'expired'] as const)(
+    'uses the station endpoint only when needed with %s city history',
+    async (state) => {
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+      const now = Date.parse('2024-01-15T23:30:00Z');
+      vi.setSystemTime(now);
+      const boundary = { ...observation, timestamp: '2024-01-09T00:00:00Z' };
+      const outside = { ...observation, timestamp: '2024-01-08T23:59:59Z' };
+      const overlap = { ...observation, timestamp: '2024-01-15T00:00:00Z' };
+      const pending = {
+        ...observation,
+        timestamp: '2024-01-15T23:20:00Z',
+        optimisticId: 'pending',
+      };
+      const predicted = { ...prediction, timestamp: '2024-01-15T23:10:00Z' };
+      stationFixture = [boundary, overlap, observation, predicted, pending];
+      const seed = (fromAgo: number, toAgo: number, data: typeof stationFixture, updatedAt = now) =>
+        client.setQueryData(
+          reportsQueryOptions({ mode: 'history', fromAgo, toAgo }).queryKey,
+          state === 'empty' ? [] : data,
+          { updatedAt },
+        );
+      seed(HOUR_MS, 0, [observation, pending, predicted]);
+      seed(DAY_MS, HOUR_MS, [overlap]);
+      if (state !== 'partial') {
+        seed(
+          7 * DAY_MS,
+          DAY_MS - HOUR_MS,
+          [boundary, outside, overlap, { ...boundary, stationId: 'other' }],
+          state === 'expired' ? now - HOUR_MS : now,
+        );
+      }
+
+      const element = document.createElement('div');
+      const root = createRoot(element);
+      try {
+        await act(async () =>
+          root.render(createElement(QueryClientProvider, { client }, createElement(Count))),
+        );
+        await act(async () => vi.advanceTimersByTimeAsync(10));
+        expect(element.textContent).toBe(state === 'empty' ? '0' : '3');
+        const fallback = state === 'partial' || state === 'expired';
+        expect(requests.map((request) => request.pathname)).toEqual(
+          fallback ? ['/v0/reports/station'] : [],
+        );
+      } finally {
+        act(() => root.unmount());
+      }
+    },
+  );
 });

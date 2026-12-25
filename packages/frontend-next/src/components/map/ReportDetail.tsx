@@ -50,7 +50,7 @@ export function ReportDetail({ station, onClose }: ReportDetailProps) {
   const now = useNow(REPORT_RECOMPUTE_INTERVAL_MS);
   const { data: lines } = useLines();
   const { data: stations } = useStations();
-  const { data: numberOfReports } = useStationReportCount(station.id);
+  const numberOfReports = useStationReportCount(station.id);
   const { position, status } = useGeolocation();
   // Stations between the user's nearest station and this report; absent until location is shared
   // and the lookup resolves (and stays absent if the backend can't route between them).

@@ -10,6 +10,7 @@ import {
 import type { TFunction } from 'i18next';
 import { useEffect, useState } from 'react';
 
+import { useNow } from '@/hooks/useNow';
 import { track } from '@/lib/analytics';
 import { currentCitySlug } from '@/lib/city';
 import { TURNSTILE_TOKEN_HEADER } from '@/lib/turnstile';
@@ -329,14 +330,50 @@ export const useReportsRefreshSignal = () => {
   return signal;
 };
 
-/**
- * React Query options for a station's 7-day report history (`['reports', stationId, from, to]`).
- * `to` is rounded up to the next hour so the key is stable within an hour (and rounding *up* keeps
- * the current partial hour — and a just-submitted report — inside the window). Shared by
- * `useStationReportCount` and the report-detail route loader so a preload warms the same entry.
- */
-export const stationReportCountQueryOptions = (stationId: string) => {
-  const toMs = Math.ceil(Date.now() / HOUR_MS) * HOUR_MS;
+function countRealReports(reports: Report[], to: number, stationId?: string) {
+  return reports.filter(
+    (report) =>
+      !report.isPredicted &&
+      !report.optimisticId &&
+      (stationId === undefined || report.stationId === stationId) &&
+      isInRange(report, to - WEEK_MS, to),
+  ).length;
+}
+
+// The popup loads the city history. A station card only observes those same cache entries.
+function useWeeklyHistory(now: number, enabled: boolean) {
+  const slices = useQueries({
+    queries: [
+      ...reportSlices(DAY_MS).map(([fromAgo, toAgo]) => ({
+        ...reportsQueryOptions({ mode: 'history', fromAgo, toAgo }),
+        enabled,
+      })),
+      {
+        // Overlap by the cache lifetime so a warm read never leaves a gap at 24h.
+        ...reportsQueryOptions({ mode: 'history', fromAgo: WEEK_MS, toAgo: DAY_MS - HOUR_MS }),
+        meta: { refetchOnRestore: false },
+        enabled,
+      },
+    ],
+  });
+  if (slices.some((slice) => !slice.data || slice.dataUpdatedAt <= now - HOUR_MS)) return undefined;
+
+  return mergeReportSlices(slices);
+}
+
+export function useWeeklyReportCount() {
+  const now = useNow(null);
+  const week = useWeeklyHistory(now, true);
+  return week && countRealReports(week, now);
+}
+
+// Match the station endpoint's hourly cache window on both paths.
+const stationWeekEnd = (now: number) => Math.ceil(now / HOUR_MS) * HOUR_MS;
+
+export const stationReportCountQueryOptions = (
+  stationId: string,
+  toMs = stationWeekEnd(Date.now()),
+) => {
   const from = new Date(toMs - WEEK_MS).toISOString();
   const to = new Date(toMs).toISOString();
   return queryOptions({
@@ -353,14 +390,20 @@ export const stationReportCountQueryOptions = (stationId: string) => {
       );
     },
     staleTime: HOUR_MS,
+    select: (reports) => countRealReports(reports, toMs, stationId),
   });
 };
 
-export const useStationReportCount = (stationId: string) => {
-  // Freeze the window (and thus the query key) at mount; `select` reduces to the count.
-  const [options] = useState(() => stationReportCountQueryOptions(stationId));
-  return useQuery({ ...options, select: (reports) => reports.length });
-};
+export function useStationReportCount(stationId: string) {
+  const now = useNow(null);
+  const to = stationWeekEnd(now);
+  const week = useWeeklyHistory(now, false);
+  const fallback = useQuery({
+    ...stationReportCountQueryOptions(stationId, to),
+    enabled: week === undefined,
+  });
+  return week ? countRealReports(week, to, stationId) : fallback.data;
+}
 
 export type SubmitReportInput = {
   stationId: string;
