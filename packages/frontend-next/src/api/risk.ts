@@ -29,6 +29,8 @@ export const riskQueryOptions = () =>
     queryFn: () => fetchJson<RiskData>('/v0/risk'),
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
+    // Resume with live reports so new markers do not sit on stale risk colors.
+    refetchOnWindowFocus: true,
     // PWA cold-start freshness is handled once by invalidating on cache restore (see `main.tsx`);
     // `refetchOnReconnect` still refreshes risk when the network comes back.
     refetchOnReconnect: true,

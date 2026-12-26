@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import {
   type QueryClient,
   queryOptions,
+  replaceEqualDeep,
   useMutation,
   useQueries,
   useQuery,
@@ -276,7 +277,7 @@ export const reportsQueryOptions = (options: ReportsSliceQuery) => {
   return queryOptions({
     queryKey: [...reportsQueryKey, fromAgo, toAgo, mode] as const,
     retry: retryReportRead,
-    queryFn: async () => {
+    queryFn: async ({ client, queryKey }) => {
       const now = Date.now();
       const params = new URLSearchParams({ mode });
       if (mode === 'history') {
@@ -284,7 +285,23 @@ export const reportsQueryOptions = (options: ReportsSliceQuery) => {
         params.set('to', new Date(now - toAgo).toISOString());
       }
       const reports = await fetchJson<Report[]>(`/v0/reports?${params.toString()}`);
-      return withPendingOptimisticReports(reports, now - fromAgo, now - toAgo);
+      const next = withPendingOptimisticReports(reports, now - fromAgo, now - toAgo);
+      if (mode === 'live') {
+        // Independent polls can drift apart. A focus or submission refresh may already
+        // have started or completed the risk read alongside this request.
+        const previous = client.getQueryData<Report[]>(queryKey);
+        const riskKey = riskQueryOptions().queryKey;
+        const risk = client.getQueryState(riskKey);
+        if (
+          previous &&
+          risk?.fetchStatus === 'idle' &&
+          risk.dataUpdatedAt < now &&
+          replaceEqualDeep(previous, next) !== previous
+        ) {
+          void client.invalidateQueries({ queryKey: riskKey });
+        }
+      }
+      return next;
     },
     ...(toAgo === 0 ? LIVE_SLICE_POLLING : OLDER_SLICE_POLLING),
   });
