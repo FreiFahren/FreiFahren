@@ -8,6 +8,7 @@ on:
             - 'package.json'
             - 'bun.lock'
             - 'bunfig.toml'
+            - '.github/actions/install-ci/**'
             - '.github/workflows/frontend-next-ci.yml'
 
 concurrency:
@@ -31,13 +32,10 @@ jobs:
             - name: Check out code
               uses: actions/checkout@v4
 
-            - name: Set up Bun
-              uses: oven-sh/setup-bun@v2
-              with:
-                  bun-version: latest
-
             - name: Install dependencies
-              run: bun install --frozen-lockfile
+              uses: ./.github/actions/install-ci
+              with:
+                  workspace: frontend-next
 
             - name: Run Prettier check
               if: matrix.task == 'quality'

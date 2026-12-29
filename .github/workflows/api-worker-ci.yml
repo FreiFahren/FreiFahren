@@ -12,6 +12,7 @@ on:
             - 'package.json'
             - 'bun.lock'
             - 'bunfig.toml'
+            - '.github/actions/install-ci/**'
             - '.prettierignore'
             - '.prettierrc.js'
             - '.github/workflows/api-worker-ci.yml'
@@ -30,13 +31,10 @@ jobs:
             - name: Check out code
               uses: actions/checkout@v4
 
-            - name: Set up Bun
-              uses: oven-sh/setup-bun@v1
-              with:
-                  bun-version: latest
-
             - name: Install dependencies
-              run: cd packages/api-worker && bun install
+              uses: ./.github/actions/install-ci
+              with:
+                  workspace: api-worker
 
             - name: Run ESLint
               run: cd packages/api-worker && bun run lint
@@ -52,13 +50,10 @@ jobs:
             - name: Check out code
               uses: actions/checkout@v4
 
-            - name: Set up Bun
-              uses: oven-sh/setup-bun@v1
-              with:
-                  bun-version: latest
-
             - name: Install dependencies
-              run: cd packages/api-worker && bun install
+              uses: ./.github/actions/install-ci
+              with:
+                  workspace: api-worker
 
             # Tests run on the Workers runtime via Vitest (@cloudflare/vitest-pool-workers):
             # tests/setup.ts applies the D1 migrations and seeds the reference tables into the

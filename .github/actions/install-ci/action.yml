@@ -1,0 +1,23 @@
+name: Install CI dependencies
+description: Restore Bun downloads and install the workspace under test
+inputs:
+    workspace:
+        description: Bun workspace name
+        required: true
+runs:
+    using: composite
+    steps:
+        - uses: oven-sh/setup-bun@v2
+          id: bun
+          with:
+              bun-version: latest
+
+        - uses: actions/cache@v5
+          with:
+              path: ~/.bun/install/cache
+              key: bun-${{ runner.os }}-${{ runner.arch }}-${{ steps.bun.outputs.bun-version }}-${{ inputs.workspace }}-${{ hashFiles('bun.lock', 'bunfig.toml') }}
+
+        - shell: bash
+          env:
+              WORKSPACE: ${{ inputs.workspace }}
+          run: bun install --frozen-lockfile --filter "$WORKSPACE"
