@@ -3,6 +3,18 @@ name: API Worker CI
 on:
     pull_request:
         branches: [main]
+        paths:
+            - 'packages/api-worker/**'
+            - 'packages/cities/**'
+            - 'packages/contracts/**'
+            - 'packages/report-privacy/**'
+            - 'packages/worker-kit/**'
+            - 'package.json'
+            - 'bun.lock'
+            - 'bunfig.toml'
+            - '.prettierignore'
+            - '.prettierrc.js'
+            - '.github/workflows/api-worker-ci.yml'
 
 jobs:
     lint:
