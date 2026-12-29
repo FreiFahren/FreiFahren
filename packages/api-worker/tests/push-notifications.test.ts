@@ -383,6 +383,25 @@ describe('push presence', () => {
 })
 
 describe('accepted report notifications', () => {
+    it('fits the encrypted report inside the Mozilla mobile bridge envelope', async () => {
+        const firefox = await createDevice('https://updates.push.services.mozilla.com/wpush/v2/device')
+        const { line, stationId, directionId } = lineWithStation()
+        await subscribe({}, firefox)
+        await acceptReport({ stationId, lineId: line.id, directionId })
+
+        expect(pushes).toHaveLength(1)
+        const { body, headers } = pushes[0]
+        // Autopush checks the serialized FCM data after base64url encoding the encrypted body.
+        const data = { chid: crypto.randomUUID(), body: toBase64Url(body), con: headers.get('Content-Encoding') }
+        expect(text.encode(JSON.stringify(data)).byteLength).toBeLessThanOrEqual(4096)
+        expect(body.byteLength).toBeGreaterThanOrEqual(2048)
+        expect(await firefox.decrypt(body)).toMatchObject({
+            title: `${stations[stationId].name}, ${line.name} ${stations[directionId].name}`,
+            path: `/reports/${stationId}`,
+            count: 1,
+        })
+    })
+
     it('sends an encrypted, signed message in the language of the device', async () => {
         const { line, stationId, directionId } = lineWithStation()
         await subscribe()
@@ -390,6 +409,7 @@ describe('accepted report notifications', () => {
 
         expect(pushes).toHaveLength(1)
         expect(pushes[0].endpoint).toBe(device.endpoint)
+        expect(pushes[0].body.byteLength).toBe(4096)
         expect(pushes[0].headers.get('TTL')).toBe(String(15 * 60))
         expect(pushes[0].headers.get('Urgency')).toBe('high')
         expect(pushes[0].headers.get('Content-Encoding')).toBe('aes128gcm')

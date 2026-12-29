@@ -11,6 +11,9 @@ export type PushResult = 'delivered' | 'gone' | 'failed'
 // An undelivered sighting is stale by the time a phone comes back online much later.
 const MESSAGE_TTL_SECONDS = 15 * 60
 const REQUEST_TIMEOUT_MS = 10_000
+// Mozilla wraps the encrypted body in base64url and JSON for its 4096-byte mobile bridge.
+// Pad with JSON whitespace to hide message lengths without filling the entire Web Push record.
+const MOZILLA_PADDED_BYTES = 2048
 const SUBJECT = 'https://freifahren.org'
 
 // The `Authorization` header for every message to one push service, given by its origin.
@@ -33,14 +36,23 @@ export const createPushSender = (authorize: (pushService: string) => Promise<str
     return async (target: PushTarget, message: PushMessage): Promise<{ result: PushResult; status: number | null }> => {
         try {
             const { endpoint, p256dh, auth } = target
+            const service = new URL(endpoint)
+            const mozilla = service.hostname === 'updates.push.services.mozilla.com'
+            const plaintext = new TextEncoder().encode(JSON.stringify(message))
+            let payload = plaintext
+            if (mozilla && plaintext.byteLength < MOZILLA_PADDED_BYTES) {
+                payload = new Uint8Array(MOZILLA_PADDED_BYTES).fill(0x20)
+                payload.set(plaintext)
+            }
             const body = await encryptNotification(
                 { endpoint, expirationTime: null, keys: { p256dh, auth } },
-                new TextEncoder().encode(JSON.stringify(message))
+                payload,
+                { pad: !mozilla }
             )
             const response = await fetch(endpoint, {
                 method: 'POST',
                 headers: {
-                    Authorization: await authorization(new URL(endpoint).origin),
+                    Authorization: await authorization(service.origin),
                     TTL: String(MESSAGE_TTL_SECONDS),
                     Urgency: 'high',
                     'Content-Encoding': 'aes128gcm',
