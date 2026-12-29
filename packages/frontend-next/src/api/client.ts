@@ -39,3 +39,15 @@ export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T>
   }
   return response.json();
 }
+
+// For requests that others wait for: the browser's own limit can be minutes.
+export async function fetchJsonWithTimeout<T>(path: string, init?: RequestInit): Promise<T> {
+  // AbortSignal.timeout is newer than our browser floor.
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  try {
+    return await fetchJson<T>(path, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timeout);
+  }
+}

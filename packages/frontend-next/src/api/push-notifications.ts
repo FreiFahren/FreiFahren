@@ -5,19 +5,19 @@ import type {
   PushUnsubscribeInput,
 } from '@freifahren/contracts/push-notifications';
 
-import { fetchJson } from './client';
+import { fetchJsonWithTimeout } from './client';
 
 const PATH = '/v0/notifications';
 
 const post = (path: string, body: object, keepalive = false) =>
-  fetchJson(`${PATH}${path}`, {
+  fetchJsonWithTimeout(`${PATH}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     keepalive,
   });
 
-export const fetchPushPublicKey = () => fetchJson<PushPublicKey>(`${PATH}/public-key`);
+export const fetchPushPublicKey = () => fetchJsonWithTimeout<PushPublicKey>(`${PATH}/public-key`);
 
 export const savePushSubscription = (subscription: PushSubscriptionInput) =>
   post('/subscription', subscription);
@@ -26,7 +26,7 @@ export const deletePushSubscription = (
   endpoint: PushUnsubscribeInput['endpoint'],
   keepalive = false,
 ) =>
-  fetchJson(`${PATH}/subscription`, {
+  fetchJsonWithTimeout(`${PATH}/subscription`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ endpoint }),

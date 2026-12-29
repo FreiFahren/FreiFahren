@@ -35,6 +35,7 @@ type State = {
 };
 
 const SERVICE_WORKER_TIMEOUT_MS = 10_000;
+const SUBSCRIBE_TIMEOUT_MS = 30_000;
 // Shared with public/push-sw.js, which raises the badge.
 const BADGE_CACHE = 'push-badge';
 
@@ -121,6 +122,25 @@ type Device = Pick<PushSubscriptionInput, 'endpoint' | 'keys'>;
 // Known after the first save, so closing the app can report in without waiting for anything.
 let device: Device | null = null;
 
+// The browser's push service may never answer, and every later save would wait for it.
+function subscribeWithTimeout(
+  pushManager: PushManager,
+  options: PushSubscriptionOptionsInit,
+): Promise<PushSubscription> {
+  const pending = pushManager.subscribe(options);
+  return new Promise((resolve, reject) => {
+    const timeout = window.setTimeout(() => {
+      reject(new Error('Push subscribe timed out'));
+      // A late subscription must not turn notifications back on at the next start.
+      // Queued, so a turn on in the meantime cannot reuse a subscription that is being removed.
+      pending
+        .then((late) => enqueue(async () => !state.enabled && (await late.unsubscribe())))
+        .catch(() => {});
+    }, SUBSCRIBE_TIMEOUT_MS);
+    pending.then(resolve, reject).finally(() => window.clearTimeout(timeout));
+  });
+}
+
 async function subscribeDevice(): Promise<Device> {
   const { publicKey } = await fetchPushPublicKey();
   if (publicKey === null) throw new Error('Push notifications are not configured');
@@ -133,7 +153,7 @@ async function subscribeDevice(): Promise<Device> {
     await subscription.unsubscribe();
     subscription = null;
   }
-  subscription ??= await pushManager.subscribe({
+  subscription ??= await subscribeWithTimeout(pushManager, {
     userVisibleOnly: true,
     applicationServerKey: publicKey,
   });
