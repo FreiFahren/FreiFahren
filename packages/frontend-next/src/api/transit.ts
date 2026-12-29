@@ -5,7 +5,7 @@ import type { Feature, FeatureCollection, LineString } from 'geojson';
 
 import { distanceMeters } from '@/lib/geo';
 
-import { fetchJson } from './client';
+import { fetchJson, HttpError } from './client';
 
 type StationId = string;
 
@@ -121,7 +121,7 @@ function closestStationId(
   return bestId;
 }
 
-const stationDistanceQueryOptions = (fromStationId: string | null, toStationId: string) =>
+export const stationDistanceQueryOptions = (fromStationId: string | null, toStationId: string) =>
   queryOptions({
     queryKey: ['transit', 'distance', fromStationId, toStationId],
     queryFn: () => {
@@ -130,6 +130,8 @@ const stationDistanceQueryOptions = (fromStationId: string | null, toStationId: 
         (data) => data.distance,
       );
     },
+    // A disconnected station pair cannot become reachable by repeating the same lookup.
+    retry: (count, error) => !(error instanceof HttpError && error.status === 422) && count < 3,
     enabled: fromStationId !== null && toStationId.length > 0,
   });
 
