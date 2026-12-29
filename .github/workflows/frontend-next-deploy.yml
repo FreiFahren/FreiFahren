@@ -103,12 +103,10 @@ jobs:
                   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
                   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-    # Publish a Capgo OTA bundle to the production channel. Gated on `deploy` so it only runs after
-    # the lint/format/build safety gates pass. Build is rerun with CAPACITOR=true because the
-    # Capacitor bundle differs from the web bundle (service-worker gating, native flags).
-    publish-ota:
+    # The native bundle has different flags and service worker behavior than the web build.
+    build-ota:
+        if: github.ref == 'refs/heads/main'
         environment: frontend
-        needs: deploy
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -131,6 +129,51 @@ jobs:
               run: CAPACITOR=true bun run build
               env:
                   SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: capacitor-dist
+                  path: packages/frontend-next/dist
+                  include-hidden-files: true
+                  if-no-files-found: error
+                  overwrite: true
+                  retention-days: 7
+
+    # Only a successful web release can advance the production channel.
+    publish-ota:
+        environment: frontend
+        needs: [deploy, build-ota]
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        defaults:
+            run:
+                working-directory: packages/frontend-next
+        steps:
+            - name: Check out code
+              uses: actions/checkout@v4
+              # Only the locked packaging tools and Capacitor config are needed here.
+              with:
+                  sparse-checkout-cone-mode: false
+                  sparse-checkout: |
+                      /package.json
+                      /bun.lock
+                      /bunfig.toml
+                      /packages/*/package.json
+                      /packages/frontend-next/capacitor.config.ts
+
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: latest
+
+            - name: Install dependencies
+              run: bun install --frozen-lockfile --filter frontend-next
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: capacitor-dist
+                  path: packages/frontend-next/dist
 
             - name: Package and publish OTA bundle to R2
               env:
