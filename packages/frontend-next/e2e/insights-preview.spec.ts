@@ -91,6 +91,8 @@ test('one preload serves every line, warm navigation and returning to the statio
   page,
   request,
 }) => {
+  // Three round trips share one browser session and one preload on the CI runner.
+  test.setTimeout(120_000);
   const station = await stationFixture(request, 'berlin');
   const batches: string[] = [];
   const singles: string[] = [];
