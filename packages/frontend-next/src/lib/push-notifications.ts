@@ -248,11 +248,16 @@ function rememberAccountPreference(enabled: boolean): Promise<void> {
   });
 }
 
+// Replaced by every successful save, so a waiting one can tell that it has been overtaken.
+let lastSave: { language: PushSubscriptionInput['language'] } | null = null;
+
 async function register(): Promise<Device | null> {
   if (!state.enabled) return null;
   try {
     device = await subscribeDevice();
-    await savePushSubscription(subscriptionFor(device));
+    const subscription = subscriptionFor(device);
+    await savePushSubscription(subscription);
+    lastSave = { language: subscription.language };
     setState({ saveFailed: false });
     return device;
   } catch (error) {
@@ -262,7 +267,47 @@ async function register(): Promise<Device | null> {
 }
 
 export function registerNotifications(): Promise<Device | null> {
-  return enqueue(register);
+  const saveWhenAsked = lastSave;
+  return enqueue(async () => {
+    // Turning on saves, and so does the app reacting to it: one request covers both.
+    if (
+      lastSave !== saveWhenAsked &&
+      device &&
+      lastSave?.language === subscriptionFor(device).language
+    ) {
+      return device;
+    }
+    return register();
+  });
+}
+
+// The system settings can change the permission while the app stays in memory. Only a block or its
+// end counts: 'default' on resume is not known to be reliable, and the next start handles a reset.
+let resetAfterBlock = false;
+async function recheckPermission(): Promise<void> {
+  const denied = permission() === 'denied';
+  const allowedAfterReset = resetAfterBlock && permission() === 'granted';
+  if (!state.ready || (denied === state.blocked && !allowedAfterReset)) return;
+  if (denied) {
+    device = null;
+    setState({ enabled: false, blocked: true, disableFailed: false });
+    return;
+  }
+  const wasBlocked = state.blocked;
+  let subscription: PushSubscription | null = null;
+  if (permission() === 'granted') {
+    const { pushManager } = await getRegistration();
+    subscription = await pushManager.getSubscription();
+    // Turned on or blocked again in the meantime.
+    if (state.enabled || state.blocked !== wasBlocked || permission() === 'denied') return;
+  }
+  resetAfterBlock = permission() === 'default';
+  setState({ enabled: subscription !== null, blocked: false });
+}
+if (support === 'supported') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') enqueue(recheckPermission).catch(() => {});
+  });
 }
 
 async function sendPresence(appOpen: boolean, at: number, keepalive: boolean): Promise<void> {
@@ -296,9 +341,41 @@ export function reportAppState(appOpen: boolean): void {
   enqueue(() => sendPresence(appOpen, at, false)).catch(() => {});
 }
 
+// A browser subscription left behind reads as notifications being on at the next start.
+async function removeUnsavedSubscription(): Promise<void> {
+  // Without a device the save failed early, but the browser may hold an older subscription.
+  let endpoint = device?.endpoint;
+  device = null;
+  try {
+    const { pushManager } = await getRegistration();
+    const subscription = await pushManager.getSubscription();
+    endpoint ??= subscription?.endpoint;
+    if (subscription !== null && !(await subscription.unsubscribe())) return;
+    // A save that failed here may still have reached the server.
+    if (endpoint !== undefined) deletePushSubscription(endpoint, true).catch(() => {});
+  } catch (error) {
+    captureException(error);
+  }
+}
+
+// One queued task, so no later save runs before the failed one is undone.
+function registerOrUndo(): Promise<void> {
+  return enqueue(async () => {
+    try {
+      await register();
+    } catch (error) {
+      setState({ enabled: false, saveFailed: false });
+      await removeUnsavedSubscription();
+      throw error;
+    }
+  });
+}
+
 // Has to be called straight from a tap: Safari only asks for the permission then.
 export async function enableNotifications(): Promise<'enabled' | 'denied' | 'failed'> {
   track('notifications_enable_clicked', {});
+  // A new choice by the person replaces what a block had interrupted.
+  resetAfterBlock = false;
   const answer = await Notification.requestPermission();
   setState({ blocked: answer === 'denied', ready: true });
   if (answer !== 'granted') {
@@ -308,13 +385,12 @@ export async function enableNotifications(): Promise<'enabled' | 'denied' | 'fai
 
   setState({ enabled: true, ready: true });
   try {
-    await registerNotifications();
+    await registerOrUndo();
     reportAppState(document.visibilityState === 'visible');
     track('notifications_enabled', {});
     void rememberAccountPreference(true);
     return 'enabled';
   } catch {
-    setState({ enabled: false, saveFailed: false });
     track('notifications_enable_failed', { reason: 'error' });
     return 'failed';
   }
