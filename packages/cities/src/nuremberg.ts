@@ -30,7 +30,7 @@ Message: "Sind jetzt raus bei nordostbahnhof"
 {"stationName": "Nordostbahnhof", "directionName": null}
 
 Message: "Kontis stehen grade an der Cramergasse (Bus Linie 43/44) und haben zwei Mädels raus gezogen"
-{"stationName": null, "directionName": null}
+{"stationName": "Cramergasse", "directionName": null}
 
 Message: "S2 Richtung Altdorf Kontrolle"
 {"stationName": null, "directionName": "Altdorf (b Nürnberg)"}
@@ -71,15 +71,22 @@ export const NUREMBERG: CityConfig = {
         operators: [
             'Verkehrs-Aktiengesellschaft Nürnberg',
             'VAG Verkehrs-Aktiengesellschaft Nürnberg',
+            'VAG',
             'DB Regio Mittelfranken',
             'DB Regio AG - Regio Bayern',
         ],
         stationBounds: [10.5, 49.15, 11.6, 49.92],
-        routeTypePriority: ['subway', 'light_rail', 'tram'],
+        // Bus and tram platforms reuse single letters across unrelated interchanges.
+        stationCodeFromRef: false,
+        routeTypePriority: ['subway', 'light_rail', 'tram', 'bus'],
         osmRouteTypeAliases: { train: 'light_rail' },
-        routeRefPatterns: { light_rail: String.raw`^S\d+$` },
+        routeRefPatterns: {
+            light_rail: String.raw`^S\d+$`,
+            // Some VAG relations contain only termini. Include services checked against VGN stop lists.
+            bus: '^(20|21|30|32|34|35|36|37|38|39|43|44|46|47|49|54|55|56|57|58|59|60|65|70|71|72|73|82|84)$',
+        },
         // VAG tram and U-Bahn badges. The Nürnberg/Fürth rail plan groups S-Bahn lines in green.
-        colors: { tram: '#6C3E78', light_rail: '#77A263' },
+        colors: { tram: '#6C3E78', light_rail: '#77A263', bus: '#005E86' },
         lineColorPatterns: {
             subway: [
                 { pattern: '^U1$', color: '#2F398F' },
@@ -118,7 +125,7 @@ export const NUREMBERG: CityConfig = {
             'Kontrolleure, Kontrolle, Kontros, Kontrolleur, Kontis, in Uniform, DB Uniform, DB Sicherheit, ' +
             'DB Security, in Zivil, Zivile, VAG, Fahrkartenkontrolle, Security, männlich/weiblich gelesen',
         untrackedLinesNote:
-            'Trams are often given as a bare number ("in der 6"). Sightings on OTHER lines (bus lines, ' +
+            'Trams are often given as a bare number ("in der 6"). Sightings on OTHER lines (regional buses, ' +
             'night lines, regional trains, replacement services) are still reports if a station name ' +
             'is mentioned: extract the station.',
         circularLineAlias: '',
