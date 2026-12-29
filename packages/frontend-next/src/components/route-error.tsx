@@ -1,6 +1,6 @@
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { TriangleAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMatch, useNavigate, useRouter } from '@tanstack/react-router';
 
@@ -8,12 +8,60 @@ import { queryClient } from '@/api/queryClient';
 import { Button } from '@freifahren/ui/button';
 import { cn } from '@freifahren/ui/cn';
 import { PopupCard } from '@/components/map/PopupCard';
+import { track } from '@/lib/analytics';
 import { captureException } from '@/lib/error-monitoring';
+import { i18n } from '@/lib/i18n';
+import { isPreloadError, retryRoute } from '@/lib/preload-recovery';
 
 import { NAMESPACE } from './route-error.i18n';
 
-/** Shown in place of a route that threw while rendering, so one broken page doesn't blank the app. */
+const preloadNamespace = 'route-error';
+i18n.addResourceBundle('en', preloadNamespace, {
+  message: 'The page could not load.',
+  retry: 'Try again',
+});
+i18n.addResourceBundle('de', preloadNamespace, {
+  message: 'Die Seite konnte nicht geladen werden.',
+  retry: 'Erneut versuchen',
+});
+
+/**
+ * Shown in place of a route that threw while rendering, so one broken page doesn't blank the app.
+ * A failed module load is a separate case: no loader can rerun code that never arrived, so it gets
+ * the preload recovery flow (refresh the failed chunk, then reload) instead of a data retry.
+ */
 export function RouteError({ error, reset }: ErrorComponentProps) {
+  return isPreloadError(error) ? <RetryScreen /> : <RenderError error={error} reset={reset} />;
+}
+
+function RetryScreen() {
+  const { t } = useTranslation(preloadNamespace);
+  const [retrying, setRetrying] = useState(false);
+  const reported = useRef(false);
+  useEffect(() => {
+    if (reported.current) return;
+    reported.current = true;
+    track('route_retry_shown', {});
+  }, []);
+
+  return (
+    <div className="bg-background fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 p-6 text-center">
+      <p role="alert">{t('message')}</p>
+      <Button
+        disabled={retrying}
+        onClick={() => {
+          setRetrying(true);
+          track('route_retry_clicked', {});
+          void retryRoute();
+        }}
+      >
+        {t('retry')}
+      </Button>
+    </div>
+  );
+}
+
+function RenderError({ error, reset }: ErrorComponentProps) {
   const { t } = useTranslation(NAMESPACE);
   const router = useRouter();
   const navigate = useNavigate();
