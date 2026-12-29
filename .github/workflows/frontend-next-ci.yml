@@ -15,7 +15,11 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
-    lint:
+    check:
+        strategy:
+            fail-fast: false
+            matrix:
+                task: [quality, build]
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -36,15 +40,19 @@ jobs:
               run: bun install --frozen-lockfile
 
             - name: Run Prettier check
+              if: matrix.task == 'quality'
               run: bun run format:check
 
             - name: Run ESLint
+              if: matrix.task == 'quality'
               run: bun run lint
 
             - name: Run tests
+              if: matrix.task == 'quality'
               run: bun run test
 
             # `bun run build` runs `tsc -b` then `vite build`, so this gates both type errors and
             # build failures — neither of which the lint/format steps above catch.
             - name: Run build
+              if: matrix.task == 'build'
               run: bun run build
