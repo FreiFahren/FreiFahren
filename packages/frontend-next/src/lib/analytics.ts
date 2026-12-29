@@ -41,6 +41,8 @@ export type InstallContext = {
  * both the event name and its properties.
  */
 type AnalyticsEvents = {
+  route_retry_shown: Record<string, never>;
+  route_retry_clicked: Record<string, never>;
   pwa_install_banner_shown: { guide: string };
   pwa_install_banner_clicked: { guide: string };
   pwa_install_banner_dismissed: { guide: string };

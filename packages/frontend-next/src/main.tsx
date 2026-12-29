@@ -16,6 +16,7 @@ import { initNativePlatform } from './lib/native';
 import { initPreloadRecovery, PRELOAD_RELOAD_MARK } from './lib/preload-recovery';
 import { isTelegramInAppBrowser } from './lib/utils';
 import './lib/i18n';
+import { RouteError } from './components/route-error';
 import './lib/install';
 import './lib/notification-prompt';
 import { routeTree } from './routeTree.gen';
@@ -128,7 +129,11 @@ if (notificationKind !== null) {
 
 // 'viewport' preloads each <Link>'s route (chunk + loader data) once it's on screen via an
 // IntersectionObserver — so the pages reachable from the current view warm in the background
-const router = createRouter({ routeTree, defaultPreload: 'viewport' });
+const router = createRouter({
+  routeTree,
+  defaultPreload: 'viewport',
+  defaultErrorComponent: RouteError,
+});
 
 declare module '@tanstack/react-router' {
   interface Register {
