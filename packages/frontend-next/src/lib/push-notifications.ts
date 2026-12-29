@@ -397,6 +397,8 @@ export async function enableNotifications(): Promise<'enabled' | 'denied' | 'fai
 }
 
 async function disable(): Promise<'disabled' | 'failed'> {
+  // A previous request in the queue may already have turned notifications off.
+  if (state.ready && !state.enabled) return 'disabled';
   setState({ disableFailed: false });
   try {
     const { pushManager } = await getRegistration();

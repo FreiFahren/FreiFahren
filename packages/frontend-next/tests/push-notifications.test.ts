@@ -144,6 +144,35 @@ it('turns notifications off and deletes the server row after unsubscribe succeed
   expect(track).toHaveBeenCalledWith('notifications_disabled', {});
 });
 
+it('counts a queued pair of disable requests as one opt-out', async () => {
+  const push = await loadEnabled();
+  unsubscribe.mockImplementation(async () => {
+    subscription = null;
+    return true;
+  });
+
+  await Promise.all([push.disableNotifications(), push.disableNotifications()]);
+
+  expect(push.currentNotificationStatus()).toBe('off');
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
+  expect(deletePushSubscription).toHaveBeenCalledTimes(1);
+  expect(track.mock.calls.filter(([event]) => event === 'notifications_disabled')).toHaveLength(1);
+});
+
+it('retries a queued disable after the first unsubscribe fails', async () => {
+  const push = await loadEnabled();
+  unsubscribe.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+  await expect(
+    Promise.all([push.disableNotifications(), push.disableNotifications()]),
+  ).resolves.toEqual(['failed', 'disabled']);
+
+  expect(push.currentNotificationStatus()).toBe('off');
+  expect(unsubscribe).toHaveBeenCalledTimes(2);
+  expect(deletePushSubscription).toHaveBeenCalledTimes(1);
+  expect(track.mock.calls.filter(([event]) => event === 'notifications_disabled')).toHaveLength(1);
+});
+
 async function loadTurnedOff() {
   const push = await loadEnabled();
   unsubscribe.mockImplementation(async () => {
