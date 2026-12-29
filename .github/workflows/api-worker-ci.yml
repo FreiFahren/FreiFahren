@@ -16,6 +16,10 @@ on:
             - '.prettierrc.js'
             - '.github/workflows/api-worker-ci.yml'
 
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+    cancel-in-progress: true
+
 jobs:
     lint:
         runs-on: ubuntu-latest
