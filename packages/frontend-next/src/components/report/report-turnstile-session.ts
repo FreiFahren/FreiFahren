@@ -82,9 +82,7 @@ const cancelled = () => new DOMException('Turnstile cancelled', 'AbortError');
 /** One form owns one widget at a time and one submission, even when a React effect replays. */
 export class ReportTurnstileSession {
   readonly checkId = crypto.randomUUID();
-  // The first UUID digit is uniform. Assign once before prefetch, including sessions that never finish.
-  readonly firstWidgetTimeoutMs =
-    Number.parseInt(this.checkId[0], 16) < 8 ? TOKEN_TIMEOUT_MS : 25_000;
+  readonly firstWidgetTimeoutMs = 25_000;
   private state: SessionState = { kind: 'idle' };
   private attemptNumber = 0;
   private readonly options: SessionOptions;

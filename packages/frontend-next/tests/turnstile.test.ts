@@ -60,7 +60,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('Report widget timeout experiment', () => {
+describe('Report widget timeouts', () => {
   function startReport(firstDigit: string) {
     vi.stubGlobal('crypto', {
       randomUUID: () => firstDigit + '0000000-0000-4000-8000-000000000000',
@@ -72,15 +72,12 @@ describe('Report widget timeout experiment', () => {
     return { session, onStage, result };
   }
 
-  it.each([
-    ['7', 20_000],
-    ['8', 25_000],
-  ] as const)(
-    'keeps the assignment across both widgets for UUID prefix %s',
-    async (digit, budget) => {
+  it.each(['7', '8'])(
+    'allows 25 seconds for the first widget and 20 for the retry with UUID prefix %s',
+    async (digit) => {
       const { session, onStage, result } = startReport(digit);
-      expect(session.firstWidgetTimeoutMs).toBe(budget);
-      await vi.advanceTimersByTimeAsync(budget - 1);
+      expect(session.firstWidgetTimeoutMs).toBe(25_000);
+      await vi.advanceTimersByTimeAsync(24_999);
       expect(remove).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
       expect(remove).toHaveBeenCalledTimes(1);
@@ -89,18 +86,18 @@ describe('Report widget timeout experiment', () => {
       await vi.advanceTimersByTimeAsync(1);
       expect(remove).toHaveBeenCalledTimes(2);
       expect((await result).diagnostics).toMatchObject({
-        firstWidgetTimeoutMs: budget,
+        firstWidgetTimeoutMs: 25_000,
         acquisition: 'joined_timeout_retry',
         reason: 'token_timeout',
         attemptNumber: 2,
       });
       expect(onStage).toHaveBeenCalledWith(expect.objectContaining({ attemptNumber: 2 }));
-      for (const [event] of onStage.mock.calls) expect(event.firstWidgetTimeoutMs).toBe(budget);
+      for (const [event] of onStage.mock.calls) expect(event.firstWidgetTimeoutMs).toBe(25_000);
     },
   );
 
-  it('accepts a 22-second first token in treatment without starting a retry', async () => {
-    const { result } = startReport('f');
+  it('accepts a 22-second first token without starting a retry', async () => {
+    const { result } = startReport('0');
     await vi.advanceTimersByTimeAsync(22_000);
     options.callback('slow-token');
     expect(await result).toMatchObject({
