@@ -25,7 +25,7 @@ export function Onboarding() {
       className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 duration-150"
     >
       {/* min-h keeps steps a consistent size so the card doesn't resize between them. */}
-      <Card className="animate-in zoom-in-95 fade-in shadow-2 relative z-10 max-h-[85vh] min-h-[26rem] w-full max-w-md duration-200">
+      <Card className="animate-in zoom-in-95 fade-in shadow-2 relative z-10 max-h-[85vh] min-h-[min(26rem,100%)] w-full max-w-md duration-200">
         <Screen />
       </Card>
     </div>
