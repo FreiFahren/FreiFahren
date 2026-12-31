@@ -61,3 +61,5 @@ So open and update pull requests here as usual; you don't need access to anythin
 Questions or feedback? Reach us at [contact@freifahren.org](mailto:contact@freifahren.org).
 
 Or personally via [johan@freifahren.org](mailto:johan@freifahren.org), [moritz@freifahren.org](mailto:moritz@freifahren.org) or [david@freifahren.org](mailto:david@freifahren.org).
+
+This project is tested with BrowserStack
