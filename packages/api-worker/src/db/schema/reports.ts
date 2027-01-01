@@ -49,6 +49,9 @@ export const reports = sqliteTable(
     ]
 )
 
+// Trust 0 is hidden from everyone but its reporter. Null predates trust scoring and stays in.
+export const notQuarantined = sql`${reports.trust} IS NOT 0`
+
 export const insertReportDbSchema = createInsertSchema(reports).pick({
     stationId: true,
     lineId: true,

@@ -3,12 +3,10 @@ import { DateTime } from 'luxon'
 import { z } from 'zod'
 
 import { AppError } from '../../common/errors'
-import { DbConnection, reports } from '../../db'
+import { DbConnection, notQuarantined, reports } from '../../db'
 import { cachedReference, type CacheCtx } from '../transit/reference-cache'
 import type { TransitNetworkDataService } from '../transit/transit-network-data-service'
 import type { StationId, Stations } from '../transit/types'
-
-const notQuarantined = sql`${reports.trust} IS NOT 0`
 
 const THIRTY_DAYS_IN_MS = 30 * 24 * 60 * 60 * 1000
 const MIN_PROFILE_REPORTS = 80

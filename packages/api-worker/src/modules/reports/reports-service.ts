@@ -2,7 +2,7 @@ import { and, desc, DrizzleQueryError, eq, gte, lte } from 'drizzle-orm'
 import { DateTime } from 'luxon'
 
 import { AppError, ReportReadUnavailable } from '../../common/errors'
-import { DbConnection, InsertReport, reports } from '../../db/'
+import { DbConnection, InsertReport, notQuarantined, reports } from '../../db/'
 import type { TransitNetworkDataService } from '../transit/transit-network-data-service'
 import type { StationId } from '../transit/types'
 
@@ -389,7 +389,7 @@ export class ReportsService {
                 clientHash: reports.clientHash,
             })
             .from(reports)
-            .where(stationId !== undefined ? eq(reports.stationId, stationId) : undefined)
+            .where(and(notQuarantined, stationId !== undefined ? eq(reports.stationId, stationId) : undefined))
             .orderBy(desc(reports.timestamp))
             .limit(1000)
     }
@@ -515,7 +515,7 @@ export class ReportsService {
                 const candidateRows = await this.db
                     .select({ stationId: reports.stationId, timestamp: reports.timestamp })
                     .from(reports)
-                    .where(eq(reports.lineId, currentReport.lineId))
+                    .where(and(eq(reports.lineId, currentReport.lineId), notQuarantined))
                     .orderBy(desc(reports.timestamp))
                     .limit(1000)
 
