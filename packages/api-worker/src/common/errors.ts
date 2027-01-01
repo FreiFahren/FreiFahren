@@ -1,3 +1,4 @@
+import type { LogLevel } from '@freifahren/worker-kit/logger'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 
 export const INTERNAL_CODES = [
@@ -13,6 +14,7 @@ export const INTERNAL_CODES = [
     'TURNSTILE_FAILED',
     'REPORT_GATE_UNAVAILABLE',
     'REPORT_READ_UNAVAILABLE',
+    'REPORT_HISTORY_TOO_OLD',
     'ADMIN_UNAUTHORIZED',
     'ADMIN_UNAVAILABLE',
     'ADMIN_RANGE_TOO_LARGE',
@@ -39,6 +41,8 @@ export interface AppErrorOptions {
     statusCode?: ContentfulStatusCode
     internalCode?: InternalCode
     description?: string
+    // For refusals served by design, which a client can repeat thousands of times a day.
+    logLevel?: LogLevel
 }
 
 /**
@@ -53,13 +57,21 @@ export class AppError extends Error {
     public readonly statusCode: ContentfulStatusCode
     public readonly internalCode: InternalCode
     public readonly description?: string
+    public readonly logLevel: LogLevel
 
-    constructor({ message, statusCode = 500, internalCode = 'UNKNOWN_ERROR', description }: AppErrorOptions) {
+    constructor({
+        message,
+        statusCode = 500,
+        internalCode = 'UNKNOWN_ERROR',
+        description,
+        logLevel = 'error',
+    }: AppErrorOptions) {
         super(message)
         this.name = 'AppError'
         this.statusCode = statusCode
         this.internalCode = internalCode
         this.description = description
+        this.logLevel = logLevel
     }
 }
 

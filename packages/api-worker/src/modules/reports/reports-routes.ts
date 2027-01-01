@@ -3,11 +3,12 @@ import { DateTime } from 'luxon'
 import { z } from 'zod'
 
 import { Env } from '../../app-env'
+import { AppError } from '../../common/errors'
 import { defineRoute } from '../../common/router'
 import { insertReportDbSchema } from '../../db'
 import { submitToReportGate } from '../report-gate'
 
-import { getDefaultReportsRange, MAX_REPORTS_TIMEFRAME } from './constants'
+import { getDefaultReportsRange, MAX_REPORTS_AGE_MS, MAX_REPORTS_TIMEFRAME } from './constants'
 import { resolveViewer } from './viewer'
 
 const reportsQuerySchema = z
@@ -35,6 +36,21 @@ const reportsQuerySchema = z
         return range.toMillis() > 0 && range.as('days') <= MAX_REPORTS_TIMEFRAME
     })
 
+// Refused rather than clamped, so no caller mistakes a shortened window for the one it asked for.
+const resolveReportsRange = ({ from, to }: z.infer<typeof reportsQuerySchema>, now: DateTime) => {
+    if (!from || !to) return getDefaultReportsRange(now)
+
+    if (now.toMillis() - from.toMillis() > MAX_REPORTS_AGE_MS) {
+        throw new AppError({
+            message: 'Reports this old are not available',
+            statusCode: 403,
+            internalCode: 'REPORT_HISTORY_TOO_OLD',
+            logLevel: 'debug',
+        })
+    }
+    return { from, to }
+}
+
 export const getReports = defineRoute<Env>()({
     method: 'get',
     path: '/',
@@ -48,7 +64,7 @@ export const getReports = defineRoute<Env>()({
 
         c.header('Cache-Control', 'no-store')
 
-        const range = query.from && query.to ? { from: query.from, to: query.to } : getDefaultReportsRange(now)
+        const range = resolveReportsRange(query, now)
         return c.json(
             await reportsService.getReports({
                 ...range,
@@ -75,7 +91,7 @@ export const getReportsByStation = defineRoute<Env>()({
         const query = c.req.valid('query')
         const { stationId } = c.req.valid('param')
         const now = DateTime.now().setZone(c.get('city').timezone)
-        const range = query.from && query.to ? { from: query.from, to: query.to } : getDefaultReportsRange(now)
+        const range = resolveReportsRange(query, now)
 
         return c.json(
             await reportsService.getReports({

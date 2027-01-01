@@ -7,6 +7,7 @@ import { createApp } from '../src/index'
 import {
     DEFAULT_REPORTS_TIMEFRAME,
     getDefaultReportsRange,
+    MAX_REPORTS_AGE_MS,
     MAX_REPORTS_TIMEFRAME,
 } from '../src/modules/reports/constants'
 import { clearPredictionSamples } from '../src/modules/reports/prediction-sample-cache'
@@ -242,6 +243,84 @@ describe('Timeframe filtering', () => {
         )
 
         expect(response.status).toBe(400)
+    })
+})
+
+describe('Report history age limit', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000
+    const now = new Date('2026-05-20T12:00:00.000Z')
+    const ago = (millis: number) => new Date(now.getTime() - millis).toISOString()
+    const routes = () => ['/reports', `/reports/${testStationId}`]
+    const window = (fromAge: number, toAge: number) => `from=${ago(fromAge)}&to=${ago(toAge)}`
+
+    beforeEach(() => setSystemTime(now))
+    afterEach(() => {
+        setSystemTime()
+        vi.restoreAllMocks()
+    })
+
+    const expectTooOld = async (response: Response) => {
+        expect(response.status).toBe(403)
+        expect(await response.json()).toMatchObject({ details: { internal_code: 'REPORT_HISTORY_TOO_OLD' } })
+        expect(response.headers.get('Cache-Control')).toBe('no-store')
+        expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBeNull()
+        expect(response.headers.get('Cache-Tag')).toBeNull()
+    }
+
+    it('serves a window starting exactly at the limit', async () => {
+        for (const route of routes()) {
+            const response = await appRequestWithRedirect(`${route}?${window(MAX_REPORTS_AGE_MS, 2 * DAY_MS)}`)
+            expect(response.status).toBe(200)
+        }
+    })
+
+    it('refuses a window starting just beyond the limit, even if it ends within it', async () => {
+        for (const route of routes()) {
+            await expectTooOld(await appRequestWithRedirect(`${route}?${window(MAX_REPORTS_AGE_MS + 1, 2 * DAY_MS)}`))
+        }
+    })
+
+    it('refuses a very old window without logging it as an error', async () => {
+        const errors = vi.spyOn(console, 'error')
+
+        for (const route of routes()) {
+            await expectTooOld(await appRequestWithRedirect(`${route}?${window(400 * DAY_MS, 399 * DAY_MS)}`))
+        }
+
+        expect(errors).not.toHaveBeenCalled()
+    })
+
+    it('serves the seven day window the app asks for', async () => {
+        await sendReportAt(new Date(now.getTime() - 6 * DAY_MS))
+        setSystemTime(now)
+
+        for (const route of routes()) {
+            const response = await appRequestWithRedirect(`${route}?${window(7 * DAY_MS, 0)}`)
+            expect(response.status).toBe(200)
+            expect(await getRealReports(response)).toContainEqual(
+                expect.objectContaining({ stationId: testStationId, timestamp: ago(6 * DAY_MS) })
+            )
+        }
+    })
+
+    it('returns nothing older than the start of a window lying partly in the future', async () => {
+        const response = await appRequestWithRedirect(`/reports?${window(DAY_MS, -5 * DAY_MS)}`)
+
+        expect(response.status).toBe(200)
+        const reports = await getRealReports(response)
+        expect(reports.every((report) => report.timestamp >= ago(DAY_MS))).toBe(true)
+    })
+
+    it.each([
+        ['an offset timestamp', 'from=2025-01-01T00:00:00%2B14:00&to=2025-01-02T00:00:00%2B14:00'],
+        ['a repeated from', `from=${ago(DAY_MS)}&from=2025-01-01T00:00:00.000Z&to=${ago(0)}`],
+        ['a lone from', 'from=2025-01-01T00:00:00.000Z'],
+        ['a lone to', 'to=2025-01-01T00:00:00.000Z'],
+        ['an old window in live mode', 'mode=live&from=2025-01-01T00:00:00.000Z&to=2025-01-02T00:00:00.000Z'],
+    ])('rejects %s', async (_label, query) => {
+        for (const route of routes()) {
+            expect((await appRequestWithRedirect(`${route}?${query}`)).status).toBe(400)
+        }
     })
 })
 

@@ -30,7 +30,7 @@ export const handleError = (err: Error, c: Context<Env>) => {
     }
 
     if (err instanceof AppError) {
-        c.get('logger').error(
+        c.get('logger')[err.logLevel](
             {
                 err,
                 internal_code: err.internalCode,
