@@ -8,6 +8,8 @@ import { cachedReference, type CacheCtx } from '../transit/reference-cache'
 import type { TransitNetworkDataService } from '../transit/transit-network-data-service'
 import type { StationId, Stations } from '../transit/types'
 
+import { computeReportSummary, type ReportSummary, type ReportSummaryPeriod } from './report-summary'
+
 const THIRTY_DAYS_IN_MS = 30 * 24 * 60 * 60 * 1000
 const MIN_PROFILE_REPORTS = 80
 const MIN_PROFILE_WEEKS = 24
@@ -113,6 +115,10 @@ export class InsightsService {
                 population,
             },
         })
+    }
+
+    async getReportSummary(period: ReportSummaryPeriod, now: Date = new Date()): Promise<ReportSummary> {
+        return computeReportSummary(this.db, this.transitNetworkDataService, this.timezone, period, now)
     }
 
     async getLineInsights(lineName: string, now: Date = new Date()): Promise<LineInsights> {

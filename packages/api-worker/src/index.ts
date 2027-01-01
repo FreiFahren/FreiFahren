@@ -14,7 +14,7 @@ import {
     VERSIONED_ANNOUNCEMENTS_PATH,
 } from './modules/announcements/announcements-cache-middleware'
 import { getConfig } from './modules/config'
-import { getLineInsights, getLinesInsights, getStationInsights } from './modules/insights'
+import { getLineInsights, getLinesInsights, getReportSummary, getStationInsights } from './modules/insights'
 import {
     insightsCacheMiddleware,
     VERSIONED_INSIGHTS_CACHEABLE_PATHS,
@@ -133,7 +133,7 @@ export const createApp = () => {
         v0: [getRisk],
     })
     registerVersionedRoutes(app, 'insights', 'v0', {
-        v0: [getStationInsights, getLinesInsights, getLineInsights],
+        v0: [getStationInsights, getLinesInsights, getLineInsights, getReportSummary],
     })
     registerVersionedRoutes(app, 'announcements', 'v0', {
         v0: [getAnnouncements, getAnnouncementById],

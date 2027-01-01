@@ -1,4 +1,6 @@
 import type { RouteType, TransportMode } from '@freifahren/cities';
+
+import type { ReportSummaryPeriod } from '@/api/insights';
 import type { LocationDiagnostics } from '@/components/report/report-location';
 import type {
   ReportTurnstileCompletedEvent,
@@ -149,7 +151,8 @@ type AnalyticsEvents = {
     line_id: string | null;
     line_type: RouteType | null;
   };
-  reports_tab_selected: { tab: 'summary' | 'lines' | 'reports' };
+  reports_tab_selected: { tab: 'summary' | 'lines' | 'sections' | 'reports' };
+  reports_period_selected: { period: ReportSummaryPeriod };
   report_row_selected: {
     report_age_minutes: number | null;
     has_line: boolean;
