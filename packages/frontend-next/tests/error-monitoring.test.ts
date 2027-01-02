@@ -69,6 +69,7 @@ it.each([true, false])(
     vi.resetModules();
     const monitoring = await import('../src/lib/error-monitoring');
     vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+    vi.spyOn(Capacitor, 'isPluginAvailable').mockReturnValue(true);
     window.location.hostname = 'localhost';
     Capacitor.DEBUG = debug;
     monitoring.initErrorMonitoring();
@@ -83,3 +84,15 @@ it.each([true, false])(
     expect(SentryReact.init).not.toHaveBeenCalled();
   },
 );
+
+it('falls back to the browser SDK in a native build without the Sentry plugin', async () => {
+  vi.stubGlobal('__CAPACITOR__', true);
+  vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+  vi.spyOn(Capacitor, 'isPluginAvailable').mockReturnValue(false);
+  window.location.hostname = 'localhost';
+  Capacitor.DEBUG = false;
+  initErrorMonitoring();
+  await vi.dynamicImportSettled();
+  expect(SentryCapacitor.init).not.toHaveBeenCalled();
+  expect(SentryReact.init).toHaveBeenCalledOnce();
+});

@@ -4,7 +4,6 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
-import { Capacitor } from '@capacitor/core';
 import { useMap } from 'react-map-gl/maplibre';
 
 import { Button } from '@freifahren/ui/button';
@@ -13,6 +12,7 @@ import { useGeolocation } from '@/contexts/Geolocation.context';
 import { useMapLocationSharing, useReportLocationSharing } from '@/hooks/use-location-sharing';
 import { useConsentPrompt, useConsentReview } from '@/lib/consent';
 import { useContributeModalOpen } from '@/lib/contribute-modal';
+import { hasNativeGeolocation } from '@/lib/location-prompt';
 import { useOnboardingComplete } from '@/lib/onboarding';
 import { optionalEnv } from '@/lib/utils';
 
@@ -130,7 +130,7 @@ export function UserLocationControl() {
     if (status !== 'tracking' || watchIdRef.current !== null) return;
 
     let cancelled = false;
-    if (Capacitor.isNativePlatform()) {
+    if (hasNativeGeolocation()) {
       void import('@capacitor/geolocation').then(async ({ Geolocation }) => {
         const id = await Geolocation.watchPosition(
           { enableHighAccuracy: false, timeout: 20_000, maximumAge: 60_000 },
@@ -155,7 +155,7 @@ export function UserLocationControl() {
       const id = watchIdRef.current;
       watchIdRef.current = null;
       if (id === null) return;
-      if (Capacitor.isNativePlatform()) {
+      if (hasNativeGeolocation()) {
         void import('@capacitor/geolocation').then(({ Geolocation }) =>
           Geolocation.clearWatch({ id: String(id) }),
         );
